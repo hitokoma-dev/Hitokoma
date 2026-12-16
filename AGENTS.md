@@ -26,6 +26,13 @@ Go isn't always on PATH: `make build GO=/path/to/go`.
   CSP headers, the fetch-metadata check, `text/template`. Every rule there comes from an attack that worked without it, and
   `e2e/tests/escape.spec.ts` runs each attack, each with a control. Change nothing in the
   frame without those tests, and add a test with a control for anything new.
+- **The preview's browser** (`internal/look`). When the owner turns the preview on, the hub
+  runs a page's code in Chrome, kept off the network by a refusing proxy, name rules and
+  the WebRTC policy, on top of the frame's rules and request interception. `internal/look`
+  tests each setting alone and together on loopback, each with a control;
+  `scripts/preview-netns-test.sh` checks outside addresses and DNS. That script needs
+  sudo, so the owner runs it in a terminal, or CI does. Change nothing in the block
+  without both.
 - **Three families of routes, one credential each** (`internal/server/server.go`): the
   owner's screens take the session, a shared page's routes take that page's cookie,
   agents' routes take the hub's key. No route accepts another family's credential. `/mcp`
@@ -44,8 +51,9 @@ Go isn't always on PATH: `make build GO=/path/to/go`.
   the `#`. The one exception is OAuth's code in the app's callback address, as the spec
   has it: it works once, for a minute, and only with the app's PKCE verifier.
 - **Data is what the agent says; state is what the owner did on the page.** A page keeps
-  state with `usePageState`, saved by the hub's page for the owner alone; an agent reads
-  it and can clear it, never writes it. State never counts as data the agent sent.
+  state with `usePageState`, saved by the hub's page for the owner; a shared link's
+  visitors see it only if its share is set to show it. An agent reads it and can clear
+  it, never writes it. State never counts as data the agent sent.
 - **JSON an agent sends is kept exactly** (`json.RawMessage`): key order and every digit.
 - **Words.** Comments and messages say what something is for in plain sentences, and
   every refusal says what to do next. An agent reads them.

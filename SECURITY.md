@@ -35,6 +35,30 @@ A page can save up to 32 KB of state for the signed-in owner through
 so can visitors of a link the owner shared with it shown. Treat it as untrusted
 page content. Keep secrets and personal details out of it.
 
+## Page previews
+
+Previews are off until the owner runs `hitokoma preview on`. Then an agent can ask the
+hub to run a page in headless Chrome on the hub's machine. The page gets what agents can
+already read: its data or sample, and the owner's saved state.
+
+- Each preview starts a new Chrome, with its sandbox on and a throwaway profile, and
+  stops it afterwards. The hub won't run it as root.
+- The page runs in the hub's sealed frame. The hub intercepts the page's requests and
+  answers only the host page, the frame and the page kit. What the page saves, answers
+  or opens is ignored.
+- Chrome's traffic goes to a proxy the hub holds, which refuses every connection; no
+  name resolves; and WebRTC can't send UDP outside the proxy.
+  [Tests](internal/look/network_linux_test.go) check each setting alone and all three
+  together on loopback, each with a control that gets through without them.
+  `scripts/preview-netns-test.sh` checks outside addresses and DNS, in a network
+  namespace, with the proxy or the name rules each beside the WebRTC policy, then all
+  three. Without the proxy, Chrome's error page may look up `google.com`. Only the
+  test runs in its own namespace; previews don't.
+- Two previews run at a time and four wait. Each waits up to 20 seconds and then has
+  20 to draw up to three pictures. Every 200 ms the hub checks Chrome's memory and
+  profile, and stops it above 1.5 GiB or 256 MiB. It also stops Chrome if it sends
+  too many messages.
+
 ## Running the hub
 
 - Keep the default loopback binding for local use. For remote access, use

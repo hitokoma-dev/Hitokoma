@@ -26,7 +26,8 @@ data and conversations locally. You decide which agents can access them.
 
 You can also build a tool you use directly. Mark an invoice paid, reload the page
 and the mark stays there. [Try the incident tracker](#try-the-incident-tracker)
-with no model or API subscription.
+with no model or API subscription. A page can also have a look of its own, such as a
+small website or a slide deck.
 
 ## Quick start
 
@@ -57,6 +58,11 @@ Open the link your assistant gives you. You can close the terminal.
 To connect an assistant you install later, or to update the skill, run `hitokoma setup` again.
 Use `~/.local/bin/hitokoma setup` if your shell cannot find the command.
 
+To upgrade, run `hitokoma stop`, copy `~/.hitokoma` and run the installer again. Keep
+the copy: a new version may update the database so that an older one can't open it. A
+hub with a public address starts again with its `hitokoma setup -public-url` command.
+Reconnect your assistant if it doesn't list a new tool.
+
 [Build from source](CONTRIBUTING.md#build-the-hub) ·
 [Connect a web app](#assistants-in-the-cloud) ·
 [Other MCP clients](SKILLS/hitokoma/references/connect.md)
@@ -76,6 +82,13 @@ MCP server in your assistant.
 
 ```sh
 docker exec -i hitokoma /hitokoma mcp
+```
+
+To upgrade, run `docker stop hitokoma`, back up the volume, and run this. If you edited
+your own `compose.yaml`, run it with that file in place of `-f -`.
+
+```sh
+curl -fsSL https://hitokoma.dev/compose.yaml | docker compose -p hitokoma -f - up -d --pull always --wait --wait-timeout 90
 ```
 
 To install with Go, run the following with the Go bin directory on your PATH.
@@ -152,11 +165,27 @@ page data and future updates. What you do on the page (its saved state: ticks,
 picks, what you type into it) stays yours unless you tick **Show what I've done
 on the page**. A link shared before that was a choice shows it until you change
 it. The sample and owner chat stay private. **Stop sharing** or create a
-replacement link to revoke the old one.
+replacement link to revoke the old one. **New link** keeps your choice;
+**Stop sharing** resets it.
 
 For people on other machines, give the hub a dedicated HTTPS address behind
 a tunnel or proxy. Follow the [remote setup instructions](#assistants-in-the-cloud).
 Review the [security model](SECURITY.md) before exposing the hub.
+
+## Let agents see their pages
+
+```sh
+hitokoma preview on
+```
+
+Agents can then use `view_page` to see a page at phone and laptop width, with its errors
+and warnings, and fix what they see. The hub runs the page in headless Chrome on its own
+machine, kept off the network. Drawing it saves nothing, sends no answers and opens no
+links. `hitokoma preview off` stops new pictures; one being drawn can finish.
+`hitokoma preview status` says whether it's on and whether a browser can be found.
+
+It needs Linux with Chrome or Chromium, and a hub that doesn't run as root. The Docker
+image has no browser. If you install Chrome while the hub runs, start the hub again.
 
 ## Answer it
 
@@ -263,6 +292,7 @@ does the same under its default permissions. Add `--allowedTools 'mcp__hitokoma'
 | `hitokoma setup` | Runs the hub in the background and asks before connecting local assistants and adding the skill |
 | `hitokoma stop` | Stops the hub. Pages and share links are unavailable until it starts again |
 | `hitokoma mcp` | Connects a local assistant over standard input and output. Starts the local hub if needed |
+| `hitokoma preview on\|off\|status` | Lets agents see the pages they make, stops that, or says whether it works here |
 | `hitokoma login` | Prints a link that signs you in, once |
 | `hitokoma key` | Replaces the agent key and invalidates the old one |
 | `hitokoma logout` | Signs you out everywhere, and disconnects every app you allowed |

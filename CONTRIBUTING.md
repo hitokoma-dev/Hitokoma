@@ -41,6 +41,10 @@ make e2e
   `internal/licenses/go.txt`. Check the result with `make notices-check`.
 - For a change to a permission boundary, include a browser test that checks
   both the allowed and the refused case.
+- The preview's tests (`internal/look`) skip when no Chrome or Chromium is found;
+  `HITOKOMA_PREVIEW_TESTS=required make test` makes that a failure. For a change to
+  its network block, also run `scripts/preview-netns-test.sh` in a Linux terminal. It
+  uses sudo to make a network namespace, then runs the test as you.
 - To update the incident tracker images in the README, run `make screenshot`
   and inspect both themes.
 

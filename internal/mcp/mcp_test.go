@@ -325,7 +325,7 @@ func TestRefusalsReachTheModel(t *testing.T) {
 	if !res.IsError || !strings.Contains(text(res), "list_pages shows every page's name") {
 		t.Errorf("a missing page: %v %s", res.IsError, text(res))
 	}
-	// The style is one of six: the tool's schema says so before the hub is asked.
+	// The style is one of seven: the tool's schema says so before the hub is asked.
 	noStyle := createArgs()
 	delete(noStyle, "style")
 	res, err := s.CallTool(t.Context(), &sdk.CallToolParams{Name: "create_page", Arguments: noStyle})

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-16
+
+- Share asks whether visitors see what you did on a page. It starts off; links shared
+  before 0.3.0 keep showing it until you change it.
+- Agents can look at the pages they make with `view_page`. Turn it on with
+  `hitokoma preview on`; it needs Linux and Chrome or Chromium.
+- The `freeform` style gives a page a look of its own, for websites and decks.
+- 0.3.0 updates the database, and 0.2.0 can't open it afterwards: back up `~/.hitokoma`
+  before upgrading.
+
 ## 0.2.0 - 2026-12-16
 
 - `hitokoma setup` offers to add the [Hitokoma skill](SKILLS/hitokoma) to the assistants it finds.

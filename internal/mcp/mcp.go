@@ -125,7 +125,7 @@ func NewServer(svc *pages.Service, guides guide.Guides) *sdk.Server {
 }
 
 // readOnly marks a tool that only reads, so that a client asking before every change can
-// let it run without asking. (Grok Bot still files all eight tools under "Writes".)
+// let it run without asking. (Grok Bot filed every tool under "Writes" when it was tried.)
 var readOnly = &sdk.ToolAnnotations{ReadOnlyHint: true}
 
 // GuideIn is page_guide's input.
