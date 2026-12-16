@@ -130,6 +130,17 @@ func (s *Store) PageByName(ctx context.Context, name string) (Page, error) {
 	return scanPage(s.db.QueryRowContext(ctx, `SELECT `+pageCols+` FROM pages WHERE name = ?`, name))
 }
 
+// PageIDByName is the hidden id of the page under name, and nothing else of it: for a
+// question asked every few seconds.
+func (s *Store) PageIDByName(ctx context.Context, name string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM pages WHERE name = ?`, name).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
 // Listed is a page as a list shows it: no source or compiled code, and of its data only
 // how it stands and its headline.
 type Listed struct {

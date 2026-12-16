@@ -1,6 +1,6 @@
 ---
 name: hitokoma
-description: Work with a Hitokoma hub in few calls. Publish pages the owner opens at a link and can share (dashboards, monitors, reports, briefs, lists to work through, decision pages, small apps and games, and websites, presentations or any page in a look of its own), send them data, change them, and answer what the owner writes or presses on a page. Use this whenever the user mentions Hitokoma or a Hitokoma page, hub or link; whenever the hub's tools (page_guide, create_page, update_page, push_data, get_page, list_pages, view_page, wait_for_messages, reply) are available and the user wants something they can open at a link; whenever code should send fresh data to a page; and whenever someone asks you to answer a message or button on a page.
+description: Work with a Hitokoma hub in few calls. Publish pages the owner opens at a link and can share (dashboards, monitors, reports, briefs, lists to work through, decision pages, small apps and games, and websites, presentations or any page in a look of its own), send them data, change them, and answer what the owner writes or presses on a page. Use this whenever the user mentions Hitokoma or a Hitokoma page, hub or link; whenever the hub's tools (page_guide, create_page, update_page, push_data, get_page, list_pages, view_page, wait_for_messages, reply) are available and the user wants something they can open at a link; whenever code should send fresh data to a page; and whenever someone asks you to answer a message or button on a page, or a page_message event arrives.
 license: Apache-2.0
 ---
 
@@ -17,7 +17,8 @@ agents usually make.
 ## Reach the hub
 
 - **With MCP,** use the tools: `page_guide`, `create_page`, `update_page`, `push_data`,
-  `get_page`, `list_pages`, `view_page`, `wait_for_messages`, `reply`. Claude Code defers
+  `get_page`, `list_pages`, `view_page`, `wait_for_messages`, `reply`, and the
+  `page_message` event where your client offers MCP events. Claude Code defers
   them, so load the ones you need in one ToolSearch, for example
   `select:mcp__hitokoma__page_guide,mcp__hitokoma__create_page,mcp__hitokoma__view_page`.
   A hub older than this skill may not offer `view_page`: then skip the step that uses it.
@@ -127,6 +128,11 @@ The owner writes from the page's chat, or presses an `AnswerButton`, which sends
 
 - **MCP:** `wait_for_messages(page, seconds=45)` collects chat. Add `action=…` for a
   button's answers.
+- **MCP events:** if your client offers them and the owner wants answers while you're
+  idle, offer to subscribe to `page_message` for the page; the client asks the owner to
+  approve. When it fires, and once right after subscribing, call
+  `wait_for_messages(page, seconds=0)` until it returns none, replying to each message,
+  then stop: the next event wakes you. Without events, keep calling `wait_for_messages`.
 - **HTTP:** run `python3 scripts/listen.py <page> [--action acknowledge]` in the
   background. It prints one message as JSON and exits.
 

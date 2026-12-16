@@ -75,8 +75,8 @@ hub with a public address starts again with its `hitokoma setup -public-url` com
 Reconnect your assistant if it doesn't list a new tool.
 
 [Build from source](CONTRIBUTING.md#build-the-hub) ·
-[Connect a web app](#assistants-in-the-cloud) ·
-[Other MCP clients](SKILLS/hitokoma/references/connect.md)
+[What each assistant can do](#what-each-assistant-can-do) ·
+[Connect a web app](docs/cloud.md)
 
 <details>
 <summary>Docker, Go and manual setup</summary>
@@ -117,6 +117,24 @@ Use the full path to the program if needed. The website installs it in
 
 </details>
 
+## What each assistant can do
+
+As of December 2026:
+
+| Assistant | Connects with | The skill | Answers you on the page | Headless runs |
+| --- | --- | --- | --- | --- |
+| Claude Code | `hitokoma setup` | added by setup | wakes when you write, once you approve a subscription ([beta](#wake-claude-code-when-you-write)) | `claude -p --allowedTools 'mcp__hitokoma'` |
+| Codex | `hitokoma setup` | added by setup | when you next ask it | `codex exec -c mcp_servers.hitokoma.default_tools_approval_mode="approve"`, with `--skip-git-repo-check` outside a Git repository |
+| Antigravity, Grok Build, VS Code, Cursor | `hitokoma setup`; Cursor, and VS Code on Windows, ask you to confirm | added by setup | when you next ask it | each has its own approval setting |
+| ChatGPT, Claude, Gemini, Grok and Grok Bot on the web | a public HTTPS address and OAuth ([guide](docs/cloud.md)) | — | when you next ask it in the app | — |
+| Other MCP clients | `hitokoma mcp` ([how](SKILLS/hitokoma/references/connect.md)) | `npx skills add -g hitokoma-dev/Hitokoma` | when you next ask it, or at once if it subscribes to MCP events | — |
+| Your own code | the hub's key, with the [Python SDK](sdk/python) or the HTTP API | — | at once, with `page.listen()` | — |
+
+*When you next ask it* means the assistant collects your messages with `wait_for_messages`
+when you ask it to, and goes on answering while it waits in that call. Headless runs
+refuse the hub's tools under their default permissions. The commands above approve the
+hub's tools and change nothing else: every other tool keeps the session's permissions.
+
 ## The skill
 
 [`SKILLS/hitokoma`](SKILLS/hitokoma) shows an assistant how to choose a page's style,
@@ -135,16 +153,6 @@ npx skills add -g hitokoma-dev/Hitokoma
 Or copy the folder into `~/.claude/skills/` or `~/.agents/skills/`. For pydantic-ai,
 LangChain and the Claude Agent SDK, see
 [`references/frameworks.md`](SKILLS/hitokoma/references/frameworks.md).
-
-<details>
-<summary>Headless runs with <code>codex exec</code> and <code>claude -p</code></summary>
-
-Headless `codex exec` refuses the hub's tools under its default approval policy. To
-approve them, and only them, add `-c mcp_servers.hitokoma.default_tools_approval_mode="approve"`
-(or that setting under `[mcp_servers.hitokoma]` in Codex's config). Headless `claude -p`
-does the same under its default permissions. Add `--allowedTools 'mcp__hitokoma'`.
-
-</details>
 
 ## Try the incident tracker
 
@@ -207,7 +215,7 @@ Links shared before 0.3.0 show it until you change that. **New link** replaces t
 link and keeps your choice; **Stop sharing** ends it and resets the choice.
 
 For people on other machines, give the hub a dedicated HTTPS address behind
-a tunnel or proxy. Follow the [remote setup instructions](#assistants-in-the-cloud).
+a tunnel or proxy. Follow the [remote setup instructions](docs/cloud.md).
 Review the [security model](SECURITY.md) before exposing the hub.
 
 ## Answer it
@@ -238,6 +246,46 @@ Buttons send a separate action after you confirm. See the
 [chat listener](examples/incident-tracker/answer.py). MCP clients can use
 `wait_for_messages` and `reply`.
 
+### Wake Claude Code when you write
+
+An assistant answers on the page while it waits in `wait_for_messages`. Claude Code can
+also subscribe to the hub's `page_message` event, so that an idle session wakes when you
+write. Claude Code 2.1.345 and later supports MCP events as a beta.
+
+1. Start Claude Code with events on, in a terminal you opened yourself:
+   `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1 claude`
+2. Ask it: *Subscribe to Hitokoma's page_message event for the page incident-tracker,
+   and answer me there.*
+3. Approve the subscription when Claude Code asks. Only a person can approve it.
+
+While it's subscribed, the page's chat says an agent is listening. Claude Code sets its
+own conditions for events: a Pro, Max or Ultra sign-in, an interactive session, Code Mode
+off, feature-flag fetching on, no LLM gateway, a model that supports auto mode, a
+permission mode other than bypassPermissions or dontAsk, and the hub added as a local
+server, as `hitokoma setup` adds it. Connectors on claude.ai don't support events yet.
+
+What a subscription allows:
+
+- When you, the hub's signed-in owner, write on that page, the session gets a hint with
+  the page's name and a message id. It gets another if an agent collects your message
+  and doesn't reply within two minutes. Only you write the messages: visitors with a
+  share link can't.
+- Woken, Claude collects your message with `wait_for_messages` and acts on it with the
+  permissions you already gave the session, which can include any of the hub's tools.
+- Each wake uses your model's quota, and an answer isn't guaranteed. The hub keeps one
+  reply per message.
+- An app you approved with OAuth can subscribe too, with the agent access it already has.
+
+What it doesn't allow:
+
+- The hub can't run commands, read files or call tools in your session. It sees only
+  what Claude sends it.
+- The hub sends nothing out. Claude asks it for news, every 2 seconds as the hub
+  suggests.
+
+To stop, ask Claude to unsubscribe, end the subscription from `/tasks`, run `/clear`, or
+exit. With Remote Control on, a subscription lasts 30 minutes at most.
+
 ## Let agents see their pages
 
 ```sh
@@ -256,49 +304,17 @@ image has no browser. If you install Chrome while the hub runs, start the hub ag
 
 ## Assistants in the cloud
 
-ChatGPT, Claude, Gemini and Grok on the web connect from their makers' servers, so they
-can't reach a hub on your computer. The hub needs a public HTTPS address first: a tunnel
-such as Tailscale Funnel, or a dedicated hostname behind your own proxy. Assistants on
-your machine, such as Claude Code and Codex, don't need one. On a company network, check
-with the administrator before making the hub reachable from outside.
-
-Ask an assistant on your machine:
+ChatGPT, Claude, Gemini and Grok on the web connect from their makers' servers, so the
+hub needs a public HTTPS address first. Assistants on your machine don't. Ask an
+assistant on your machine:
 
 > Connect Hitokoma to ChatGPT using hitokoma.dev/connect.md
 
-It follows [the connection guide](SKILLS/hitokoma/references/connect.md), which covers
-all four apps and Docker. To do it by hand on a native installation, run these commands
-with your address in place of the example.
-
-```sh
-hitokoma setup -public-url https://pages.example.com
-hitokoma login
-```
-
-Sign in at the one-time link. In the app's connector settings, use the
-hub's address with `/mcp` at the end, such as `https://pages.example.com/mcp`.
-Choose OAuth and check the callback address before pressing **Allow**.
-Keep the one-time link private.
-
-Each approved app has agent access across the hub. Use **Revoke** in **Connected apps**
-to disconnect it, even if you have already removed the connector in the client.
-`hitokoma logout` ends all owner sessions and approved app connections.
-
-<details>
-<summary>On a server of your own, behind nginx, Caddy or a cloud load balancer</summary>
-
-- Start the hub with `-public-url https://pages.example.com` using the root of
-  a dedicated hostname.
-- Pass the Host header through. With nginx use `proxy_set_header Host $host;`. The hub answers
-  only under its public name.
-- Don't block `/.well-known/`, where apps find the sign-in. Hardened configs often deny
-  paths that start with a dot.
-- `wait_for_messages` can hold a request for 50 seconds. Allow 75 seconds on
-  the proxy or load balancer. With nginx use `proxy_read_timeout 75s; proxy_buffering off;`.
-- Let the assistants' servers through any firewall or WAF in front of the hub.
-- Keep the data folder on a persistent local disk or volume for SQLite.
-
-</details>
+It follows [the connection guide](SKILLS/hitokoma/references/connect.md). To do it
+yourself, see [Connect ChatGPT, Claude, Gemini or Grok](docs/cloud.md): getting an
+address, the steps in each app, and what an approved app can and can't do. Each app you
+approve has agent access across the hub until you revoke it; none of them wakes when you
+write.
 
 ## Commands
 

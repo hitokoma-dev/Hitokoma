@@ -144,7 +144,13 @@ func New(o Options) http.Handler {
 	// Browsers may send state-changing requests only from the hub's own origin. Agents and
 	// assistants don't send browser headers, so they pass.
 	h := http.NewCrossOriginProtection().Handler(mux)
-	return recoverPanics(s.Log, logRequests(s.Log, h))
+	return guard(s.Log, h)
+}
+
+// guard logs each request and turns a handler's panic into a 500, logged with its route. The
+// request log is outside, so it gives the router's route to the panic's line too.
+func guard(log *slog.Logger, h http.Handler) http.Handler {
+	return logRequests(log, recoverPanics(log, h))
 }
 
 // browser guards a route that browsers use: it answers only under the hub's public name.
@@ -261,13 +267,20 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w}
+		ctx, quiet := mcp.WithQuietLog(r.Context())
+		// The router fills in the route on the request it's given: this one.
+		r = r.WithContext(ctx)
 		next.ServeHTTP(sw, r)
 		attrs := []any{"method", r.Method, "route", route(r), "status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds()}
 		if name := r.PathValue("name"); name != "" && pages.IsName(name) {
 			attrs = append(attrs, "page", name)
 		}
-		log.Info("request", attrs...)
+		level := slog.LevelInfo
+		if quiet() {
+			level = slog.LevelDebug
+		}
+		log.Log(ctx, level, "request", attrs...)
 	})
 }
 

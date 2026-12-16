@@ -14,11 +14,15 @@ import (
 )
 
 // logToolCalls records each tool call: the tool, the page when there is one, and whether
-// the hub refused it, with the reason the model was given. Without it, the request log
-// shows only POST /mcp, and nobody can tell which tool ran or why a page was refused.
+// the hub refused it, with the reason the model was given; and each events/poll that woke
+// an agent or was refused. Without it, the request log shows only POST /mcp, and nobody
+// can tell which tool ran or why a page was refused.
 func logToolCalls(log *slog.Logger) sdk.Middleware {
 	return func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+			if method == "events/poll" {
+				return logPoll(ctx, log, next, method, req)
+			}
 			call, ok := req.(*sdk.CallToolRequest)
 			if !ok {
 				return next(ctx, method, req)
@@ -100,4 +104,24 @@ func warningsOf(result *sdk.CallToolResult) int {
 		return len(out.Warnings)
 	}
 	return 0
+}
+
+// logPoll records a poll that found something, by page, and one that was refused, without
+// why: the reason repeats a cursor or a name, whatever was sent. A poll that found nothing
+// is the request log's, at debug.
+func logPoll(ctx context.Context, log *slog.Logger, next sdk.MethodHandler, method string, req sdk.Request) (sdk.Result, error) {
+	start := time.Now()
+	res, err := next(ctx, method, req)
+	if err != nil {
+		log.Info("mcp event refused", "event", "events/poll", "duration_ms", time.Since(start).Milliseconds())
+		return res, err
+	}
+	if out, ok := res.(*PollEventsResult); ok && len(out.Events) > 0 {
+		attrs := []any{"event", pages.MessageEvent, "events", len(out.Events)}
+		if page := out.Events[0].Data.Page; pages.IsName(page) {
+			attrs = append(attrs, "page", page)
+		}
+		log.Info("mcp event", attrs...)
+	}
+	return res, err
 }

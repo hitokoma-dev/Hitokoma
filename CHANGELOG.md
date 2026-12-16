@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 - unreleased
+
+- Claude Code can wake when you write on a page: subscribe it to the `page_message` MCP
+  event (beta). See [Wake Claude Code when you write](README.md#wake-claude-code-when-you-write).
+- The README has a table of what each assistant can do.
+- [docs/cloud.md](docs/cloud.md) guides connecting ChatGPT, Claude, Gemini and Grok.
+- The skill knows the event. Run `hitokoma setup` again to update its copies.
+- Assistants show Hitokoma's name and icon, and each tool says whether it only reads or replaces something.
+- MCP library 1.9.1.
+
 ## 0.3.0 - 2026-12-16
 
 - Share asks whether visitors see what you did on a page. It starts off; links shared

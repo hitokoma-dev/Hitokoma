@@ -23,6 +23,7 @@ import (
 
 	"github.com/hitokoma-dev/hitokoma/internal/config"
 	"github.com/hitokoma-dev/hitokoma/internal/local"
+	hubmcp "github.com/hitokoma-dev/hitokoma/internal/mcp"
 	"github.com/hitokoma-dev/hitokoma/internal/version"
 )
 
@@ -126,6 +127,9 @@ func (l *hubLink) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+key)
+	if err := nameEvent(r); err != nil {
+		return nil, err
+	}
 	res, err := direct.RoundTrip(r)
 	if err != nil {
 		// The hub may have restarted. Discard other idle connections to the old
@@ -144,7 +148,7 @@ var startWithin = 15 * time.Second
 var errSlowStart = errors.New("the hub didn't answer in time")
 
 // forward serves MCP on in and out, passing everything to the hub: its tools as it lists
-// them, its prompts and its instructions. Each side speaks the protocol version its own
+// them, its prompts, its instructions and its events. Each side speaks the protocol version its own
 // peer asked for.
 //
 // A call is one request to the hub and is never sent twice: if the hub restarts while a
@@ -160,6 +164,10 @@ func forward(ctx context.Context, hubURL string, link *hubLink, in io.ReadCloser
 	go func() {
 		var st started
 		client := sdk.NewClient(&sdk.Implementation{Name: "hitokoma-mcp", Version: version.Version}, nil)
+		if st.err = sendsEvents(client); st.err != nil {
+			begun <- st
+			return
+		}
 		st.up, st.err = client.Connect(ctx, &sdk.StreamableClientTransport{
 			Endpoint: hubURL + "/mcp",
 			HTTPClient: &http.Client{
@@ -211,8 +219,20 @@ func forward(ctx context.Context, hubURL string, link *hubLink, in io.ReadCloser
 	if init := up.InitializeResult(); init != nil {
 		instructions = init.Instructions
 	}
-	server := sdk.NewServer(&sdk.Implementation{Name: "hitokoma", Version: version.Version},
-		&sdk.ServerOptions{Instructions: instructions})
+	// Tools and prompts are listed as they're added; events only if the hub offers them, as
+	// an older hub doesn't. No logging: nothing sends log messages.
+	caps := &sdk.ServerCapabilities{}
+	events := hubOffersEvents(up)
+	if events {
+		caps.AddExtension(hubmcp.EventsExtension, nil)
+	}
+	server := sdk.NewServer(hubmcp.Identity(),
+		&sdk.ServerOptions{Instructions: instructions, Capabilities: caps})
+	if events {
+		if err := passEvents(server, up); err != nil {
+			return err
+		}
+	}
 	for _, tool := range st.tools {
 		server.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			// The arguments go on as they came, unread: the hub checks them.

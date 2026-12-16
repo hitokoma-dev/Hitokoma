@@ -180,6 +180,11 @@ Over HTTP it's `POST /api/v1/pages/<name>/messages/collect?action=acknowledge`, 
 the new data arrives, every open page shows it, with the item handled where the button
 was. If you turn an answer down, say why in the reply.
 
+An assistant whose client offers MCP events can subscribe to the page's `page_message`
+event instead of waiting: it fires when the owner writes, or when a collected message
+waits again because nobody replied, and the assistant then collects with
+`wait_for_messages` and `seconds` 0 until nothing is left.
+
 A collected message is yours for two minutes; without a reply it's handed out again. So
 a message can arrive twice: what the code does with a button's answer must be safe to do
 again. A message takes one reply, the first to arrive. What the owner types is theirs to

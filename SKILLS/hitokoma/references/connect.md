@@ -52,6 +52,7 @@ the owner's sign-in, and each app needs their approval.
    `docker exec hitokoma /hitokoma login`) and opens the link it prints.
 4. **Add it to the app.** Give the owner the address `https://<name>/mcp` and the app's
    steps. Each uses OAuth with automatic registration, with no client ID or secret.
+   <!-- app-steps -->
    - ChatGPT, at [chatgpt.com/plugins](https://chatgpt.com/plugins): **Add**, then **Add
      custom MCP server**, with Authentication set to OAuth, then create it as a plugin
      ([help](https://help.openai.com/en/articles/12584461)).
@@ -64,9 +65,14 @@ the owner's sign-in, and each app needs their approval.
    - Grok Bot, on desktop: **Connect apps**, then a custom connector of type **Remote
      HTTPS**, with OAuth and no header. On the Allow screen it calls itself Cursor. A
      removed connector's name stays taken, so give a new one another name.
+   <!-- /app-steps -->
 5. **Allow it.** Hitokoma shows the app and its callback address. The owner checks them
    and chooses **Allow**. A connected app can read and change everything on the hub; the
-   owner can revoke it under **Connected apps**.
+   owner can revoke it under **Connected apps**. It doesn't wake when the owner writes on
+   a page: it answers when they next ask it in the app.
+
+For a person doing this themselves, the guide is
+https://github.com/hitokoma-dev/Hitokoma/blob/main/docs/cloud.md.
 
 A hub with a public address isn't started by an assistant. After a restart, the owner
 runs `hitokoma setup -public-url https://<name>` again. Funnel keeps its address.

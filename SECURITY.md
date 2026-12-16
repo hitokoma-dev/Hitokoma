@@ -30,6 +30,16 @@ cookies, tokens, sign-in links and share links from the report and any attachmen
   confirmation in the hub. The [browser tests](e2e/tests/escape.spec.ts)
   exercise these restrictions.
 
+An agent subscribed to a page's `page_message` event (MCP events, which Claude Code
+offers as a beta) is told when the owner writes on that page, and again when a message
+an agent collected waits once more because that agent didn't reply in time: the page's
+name and a message id, never the message. Only the signed-in owner writes the messages.
+The agent then
+collects the message as it would otherwise, and acts with the permissions its own client
+gave it; the hub can't run anything in that client. The agent's client asks the hub
+for news, every few seconds as the hub suggests, and the hub sends nothing out. See
+[Wake Claude Code when you write](README.md#wake-claude-code-when-you-write).
+
 A page can save up to 32 KB of state for the signed-in owner through
 `usePageState` without a confirmation prompt. Agents can read that state, and
 so can visitors of a link the owner shared with it shown. Treat it as untrusted
@@ -63,7 +73,7 @@ already read: its data or sample, and the owner's saved state.
 
 - Keep the default loopback binding for local use. For remote access, use
   a dedicated hostname with HTTPS and a reverse proxy or tunnel. Keep the
-  backend port private. See [server setup](README.md#assistants-in-the-cloud).
+  backend port private. See [server setup](docs/cloud.md).
 - Protect the data directory and its backups. They contain credentials, page
   data, messages and active share links. On a shared machine, use `-no-open`
   to keep the sign-in link out of browser launch arguments.

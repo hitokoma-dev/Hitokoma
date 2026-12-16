@@ -144,6 +144,78 @@ func (s *Store) Unanswered(ctx context.Context, pageID string) (waiting int, hel
 	return waiting, held, err
 }
 
+// Mark is when one of the owner's typed messages was sent, and nothing of what it says:
+// what an agent is told to wake it, before it collects the message itself.
+type Mark struct {
+	ID int64
+	At time.Time
+}
+
+// TypedAfter returns the owner's typed messages with ids after after and up to upTo, sent
+// at from or later, oldest first, limit at most. A zero from leaves none out.
+func (s *Store) TypedAfter(ctx context.Context, pageID string, after, upTo int64, from time.Time, limit int) ([]Mark, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, created_at FROM messages
+		WHERE page_id = ? AND id > ? AND id <= ? AND role = 'owner' AND action IS NULL AND created_at >= ?
+		ORDER BY id LIMIT ?`, pageID, after, upTo, formatTime(from), limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanMarks(rows)
+}
+
+// HoldRanOut finds the last of the owner's typed messages that are still unanswered and
+// whose collector's hold ran out after since and by until: a message handed out to a
+// collector that never replied, waiting again. At is when the hold ran out. The last, so
+// that a client restarting from an older cursor is told of a hold it hasn't seen run out.
+// ok is false when there is none.
+func (s *Store) HoldRanOut(ctx context.Context, pageID string, since, until time.Time) (m Mark, ok bool, err error) {
+	var at string
+	err = s.db.QueryRowContext(ctx, `SELECT id, claimed_until FROM messages
+		WHERE page_id = ? AND role = 'owner' AND action IS NULL AND answered_at IS NULL
+			AND claimed_until > ? AND claimed_until <= ?
+		ORDER BY claimed_until DESC, id DESC LIMIT 1`, pageID, formatTime(since), formatTime(until)).Scan(&m.ID, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Mark{}, false, nil
+	}
+	if err != nil {
+		return Mark{}, false, err
+	}
+	m.At = parseTime(at)
+	return m, true, nil
+}
+
+// TypedBefore says whether any of the owner's typed messages with ids after after and up to
+// upTo was sent before before.
+func (s *Store) TypedBefore(ctx context.Context, pageID string, after, upTo int64, before time.Time) (bool, error) {
+	var some bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages
+		WHERE page_id = ? AND id > ? AND id <= ? AND role = 'owner' AND action IS NULL AND created_at < ?)`,
+		pageID, after, upTo, formatTime(before)).Scan(&some)
+	return some, err
+}
+
+// LastMessageID is the id of a page's newest message, either side's; 0 when it has none.
+func (s *Store) LastMessageID(ctx context.Context, pageID string) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM messages WHERE page_id = ?`, pageID).Scan(&id)
+	return id, err
+}
+
+func scanMarks(rows *sql.Rows) ([]Mark, error) {
+	defer func() { _ = rows.Close() }()
+	var out []Mark
+	for rows.Next() {
+		var m Mark
+		var at string
+		if err := rows.Scan(&m.ID, &at); err != nil {
+			return nil, err
+		}
+		m.At = parseTime(at)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
 // Claim hands out a page's oldest messages that have no reply and that nobody holds: the
 // typed ones when action is empty, else that button's answers. Each is then held for hold,
 // so another collector doesn't get it too; a message whose holder never replies is handed

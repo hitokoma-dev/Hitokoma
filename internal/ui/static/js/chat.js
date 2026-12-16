@@ -116,7 +116,7 @@ export function createChat({ name, agent, panel, toggle }) {
     }
     if (atEnd) list.scrollTop = list.scrollHeight;
     stands.textContent = {
-      now: "Online: answers in seconds",
+      now: "Online: an agent is listening",
       before: "Answers questions when it next runs",
       never: "No agent answers questions here yet",
     }[state.answers];

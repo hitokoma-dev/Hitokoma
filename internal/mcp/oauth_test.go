@@ -23,6 +23,12 @@ const appHost = "hub.example"
 // appHub is a hub at an https address, with an app allowed and its tokens.
 func appHub(t *testing.T, ttl time.Duration) (*testutil.Hub, string, store.OAuthTokens) {
 	t.Helper()
+	return appHubFor(t, ttl, "https://"+appHost+"/mcp")
+}
+
+// appHubFor is appHub with the app's token made for resource.
+func appHubFor(t *testing.T, ttl time.Duration, resource string) (*testutil.Hub, string, store.OAuthTokens) {
+	t.Helper()
 	hub := testutil.New(t)
 	hub.Pages.PublicURL = "https://" + appHost
 	ts := httptest.NewServer(Handler(hub.Pages, guides(), quiet))
@@ -38,7 +44,7 @@ func appHub(t *testing.T, ttl time.Duration) (*testutil.Hub, string, store.OAuth
 		t.Fatal(err)
 	}
 	code, err := hub.Store.Grant(t.Context(), session, store.OAuthGrant{ClientID: "c", ClientName: "ChatGPT",
-		RedirectHost: "chatgpt.com", Resource: "https://" + appHost + "/mcp"},
+		RedirectHost: "chatgpt.com", Resource: resource},
 		base64.RawURLEncoding.EncodeToString(sum[:]), "https://chatgpt.com/cb", time.Minute)
 	if err != nil {
 		t.Fatal(err)

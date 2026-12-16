@@ -19,7 +19,8 @@ func TestAnsweringOverMCP(t *testing.T) {
 	// Nothing yet: an empty list and what to do, not an error.
 	var none WaitOut
 	into(t, call(t, s, "wait_for_messages", map[string]any{"page": "signups", "seconds": 0}), &none)
-	if none.Messages == nil || len(none.Messages) != 0 || !strings.Contains(none.Next, "wait_for_messages again") {
+	if none.Messages == nil || len(none.Messages) != 0 || !strings.Contains(none.Next, "wait_for_messages again") ||
+		!strings.Contains(none.Next, "If page_message woke you, stop here") {
 		t.Errorf("with nothing to answer: %+v", none)
 	}
 

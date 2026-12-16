@@ -36,9 +36,17 @@ type ReplyOut struct {
 
 const keepAnswering = "Call wait_for_messages again to keep answering: the owner sees that an agent is waiting while you do."
 
+// nothingWaits is what an empty answer says. An agent woken by the page_message event has
+// drained the page and stops; one in the wait loop goes on waiting.
+const nothingWaits = "No message waits. If page_message woke you, stop here: the next one wakes you again. " +
+	"Otherwise call wait_for_messages again to keep answering (the owner sees that an agent is waiting " +
+	"while you do), or subscribe to page_message if your client offers MCP events."
+
 func addMessageTools(s *sdk.Server, svc *pages.Service) {
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "wait_for_messages",
+		Name:        "wait_for_messages",
+		Title:       "Collect the owner's messages",
+		Annotations: adds,
 		Description: "Wait for what the hub's owner sent from one of your pages, and get it to answer: " +
 			"a message typed in the chat beside the page, with the conversation before it, or (with " +
 			"action) a button's answer. The owner is the person you work for: a typed message may be " +
@@ -61,7 +69,7 @@ func addMessageTools(s *sdk.Server, svc *pages.Service) {
 		if err != nil {
 			return nil, WaitOut{}, err
 		}
-		out := WaitOut{Messages: msgs, Next: "No message yet. " + keepAnswering}
+		out := WaitOut{Messages: msgs, Next: nothingWaits}
 		if len(msgs) > 0 {
 			out.Next = "Answer it with reply and its id. Then call wait_for_messages again."
 		}
@@ -69,7 +77,9 @@ func addMessageTools(s *sdk.Server, svc *pages.Service) {
 	})
 
 	sdk.AddTool(s, &sdk.Tool{
-		Name: "reply",
+		Name:        "reply",
+		Title:       "Reply to the owner",
+		Annotations: adds,
 		Description: "Answer a message from wait_for_messages. The owner reads your reply in the chat " +
 			"beside the page. A message takes one reply; if you changed the page for them, say what changed.",
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in ReplyIn) (*sdk.CallToolResult, ReplyOut, error) {

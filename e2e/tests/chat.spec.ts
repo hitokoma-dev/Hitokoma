@@ -11,7 +11,7 @@ import { join, resolve } from "node:path";
 import { test as base, expect, type Locator, type Page, type Route } from "@playwright/test";
 import { attackerURL } from "../attacker";
 import { hubURL } from "../hub";
-import { collect, collecting, getPage, pushData, reply } from "./api";
+import { collect, collecting, getPage, pollMessages, pushData, reply } from "./api";
 import {
   answerSent,
   answersPage,
@@ -179,6 +179,46 @@ async function holdPosts(page: Page, name: string) {
 }
 
 test.describe("the owner's chat", () => {
+  test("an assistant subscribed to page_message is listening while it polls, and is woken by the owner's message", async ({
+    page,
+  }) => {
+    test.slow(); // it waits out the quarter of a minute an agent that stopped still counts as there
+    const name = await answersPage();
+    await page.goto(`/p/${name}`);
+    const panel = await openChat(page);
+    await expect(
+      panel.getByText("No agent answers questions here yet", { exact: true }),
+    ).toBeVisible();
+
+    // Subscribed, its client polls every few seconds. The first poll starts from now, and
+    // from the second the agent counts as listening: one poll may be a client looking once.
+    let { cursor, events } = await pollMessages(name);
+    expect(events).toEqual([]);
+    ({ cursor, events } = await pollMessages(name, cursor));
+    expect(events).toEqual([]);
+    await expect(panel.getByText("Online: an agent is listening", { exact: true })).toBeVisible();
+
+    // The owner writes: the next poll names the message, never what it says.
+    await say(page, "Is the checkout incident closed?");
+    ({ cursor, events } = await pollMessages(name, cursor));
+    expect(events).toHaveLength(1);
+    expect(events[0].data.page).toBe(name);
+    expect(JSON.stringify(events)).not.toContain("checkout incident");
+
+    // Woken, the assistant collects the message and replies, as the event tells it to.
+    const [question] = await collect(name);
+    expect(question.id).toBe(events[0].data.message_id);
+    expect((await reply(question.id, "Closed an hour ago.")).status).toBe(201);
+    await expect(panel.getByText("Closed an hour ago.", { exact: true })).toBeVisible();
+    ({ events } = await pollMessages(name, cursor));
+    expect(events).toEqual([]);
+
+    // It stops polling: a quarter of a minute on, it answers when it next runs.
+    await expect(
+      panel.getByText("Answers questions when it next runs", { exact: true }),
+    ).toBeVisible({ timeout: 25_000 });
+  });
+
   test("a question typed in the chat reaches the agent, and its reply shows in the open chat with no reload", async ({
     page,
   }) => {
@@ -201,7 +241,7 @@ test.describe("the owner's chat", () => {
     // An agent's code starts waiting for messages. While it waits, it's online.
     const started = Date.now();
     const waiting = collect(name, { wait: 30 });
-    await expect(panel.getByText("Online: answers in seconds", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Online: an agent is listening", { exact: true })).toBeVisible();
 
     // Two lines: Shift+Enter makes the second, Enter sends.
     await chatBox(page).fill("Which incident is oldest?");
@@ -1797,7 +1837,7 @@ test.describe("a visitor with a share link", () => {
     await page.goto(`/p/${name}`);
     const panel = await openChat(page);
     const waiting = collect(name, { wait: 30 });
-    await expect(panel.getByText("Online: answers in seconds", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Online: an agent is listening", { exact: true })).toBeVisible();
     await say(page, `The owner ${secret}`);
     const [question] = await waiting;
     expect((await reply(question.id, `The agent ${secret}`)).status).toBe(201);
@@ -1871,7 +1911,7 @@ test.describe("the Python package", () => {
     await expect(page.getByText("Sample data", { exact: true })).toBeHidden();
     await expect(page.getByText("“From Python.”")).toBeVisible();
     // listen(): the page's agent is online while it waits.
-    await expect(panel.getByText("Online: answers in seconds", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Online: an agent is listening", { exact: true })).toBeVisible();
     await say(page, "Is anyone there?");
     // reply(): in the chat, once.
     await expect(panel.getByText("The package heard: Is anyone there?")).toBeVisible();

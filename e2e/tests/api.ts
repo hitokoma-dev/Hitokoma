@@ -217,3 +217,51 @@ export type Replied = { id: number; reply_to: number; page: string };
 export function reply(id: number | string, text: string, key?: string): Promise<Answer<Replied>> {
   return call("POST", `messages/${id}/reply`, key === undefined ? { text } : { text, key });
 }
+
+/** One poll of a page's page_message event, as an assistant's client makes it. */
+export type Polled = {
+  cursor: string;
+  events: { eventId: string; data: { page: string; message_id: number } }[];
+};
+
+/**
+ * Polls a page's page_message event over MCP, as a client subscribed to it does every few
+ * seconds. With no cursor it starts from now. Throws with the hub's reason if it refuses.
+ */
+export async function pollMessages(name: string, cursor: string | null = null): Promise<Polled> {
+  const version = "2026-07-28";
+  const res = await fetch(`${hubURL}/mcp`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.HITOKOMA_E2E_KEY}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "Mcp-Protocol-Version": version,
+      "Mcp-Method": "events/poll",
+      "Mcp-Name": "page_message",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "events/poll",
+      params: {
+        name: "page_message",
+        arguments: { page: name },
+        cursor,
+        _meta: {
+          "io.modelcontextprotocol/protocolVersion": version,
+          "io.modelcontextprotocol/clientCapabilities": {},
+          "io.modelcontextprotocol/clientInfo": { name: "e2e", version: "0" },
+        },
+      },
+    }),
+  });
+  const text = await res.text();
+  // The answer is JSON, or one server-sent event holding it.
+  const json = text.includes("data: ") ? text.split("data: ")[1].split("\n")[0] : text;
+  const answer = JSON.parse(json);
+  if (!answer.result) {
+    throw new Error(`events/poll ${name}: HTTP ${res.status}: ${json}`);
+  }
+  return answer.result;
+}

@@ -1,24 +1,31 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/hitokoma-dev/hitokoma/internal/guide"
 	"github.com/hitokoma-dev/hitokoma/internal/local"
+	hubmcp "github.com/hitokoma-dev/hitokoma/internal/mcp"
 	"github.com/hitokoma-dev/hitokoma/internal/pages"
 	"github.com/hitokoma-dev/hitokoma/internal/server"
 	"github.com/hitokoma-dev/hitokoma/internal/testutil"
@@ -88,8 +95,15 @@ func assistantAndWire(t *testing.T, dir string) (*sdk.ClientSession, *wire) {
 	done := make(chan int, 1)
 	var stderr bytes.Buffer
 	go func() { done <- mcpCommand([]string{"-data-dir", dir}, toCmd, fromCmd, &stderr) }()
-	cs, err := sdk.NewClient(&sdk.Implementation{Name: "assistant", Version: "0"}, nil).
-		Connect(t.Context(), &sdk.IOTransport{Reader: toAssistant, Writer: fromAssistant, MaxLineLength: -1}, nil)
+	client := sdk.NewClient(&sdk.Implementation{Name: "assistant", Version: "0"}, nil)
+	// An assistant that offers MCP events calls these.
+	if err := sdk.AddSendingCustomMethod[*hubmcp.ListEventsParams, *hubmcp.ListEventsResult](client, "events/list"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sdk.AddSendingCustomMethod[*hubmcp.PollEventsParams, *hubmcp.PollEventsResult](client, "events/poll"); err != nil {
+		t.Fatal(err)
+	}
+	cs, err := client.Connect(t.Context(), &sdk.IOTransport{Reader: toAssistant, Writer: fromAssistant, MaxLineLength: -1}, nil)
 	if err != nil {
 		t.Fatalf("connect over stdio: %v\n%s", err, stderr.String())
 	}
@@ -202,6 +216,45 @@ func TestMCPOverStdioIsTheHubsMCP(t *testing.T) {
 	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "push_data", Arguments: map[string]any{"name": "signups", "data": map[string]any{}}})
 	if err == nil && (res == nil || !res.IsError) {
 		t.Errorf("a push with no time should be refused: %q", toolText(res))
+	}
+}
+
+// The page_message event works through `hitokoma mcp` as it does on the hub: the list,
+// a subscription from now, the hint when the owner writes, and the hub's refusals with
+// their codes.
+func TestEventsOverStdio(t *testing.T) {
+	hub := startLocalHub(t)
+	p := hub.CreatePage(t, "signups")
+	cs := assistant(t, hub.dir)
+	ctx := t.Context()
+	if caps := cs.InitializeResult().Capabilities; caps == nil || caps.Extensions[hubmcp.EventsExtension] == nil {
+		t.Fatalf("the events extension isn't offered: %+v", caps)
+	}
+	list, err := sdk.CallCustomMethod[*hubmcp.ListEventsParams, *hubmcp.ListEventsResult](ctx, cs, "events/list", &hubmcp.ListEventsParams{})
+	if err != nil || len(list.Events) != 1 || list.Events[0].Name != "page_message" || list.ResultType != "complete" {
+		t.Fatalf("events/list: %+v, %v", list, err)
+	}
+	poll := func(cursor *string) (*hubmcp.PollEventsResult, error) {
+		return sdk.CallCustomMethod[*hubmcp.PollEventsParams, *hubmcp.PollEventsResult](ctx, cs, "events/poll",
+			&hubmcp.PollEventsParams{Name: "page_message", Arguments: json.RawMessage(`{"page":"signups"}`), Cursor: cursor})
+	}
+	first, err := poll(nil)
+	if err != nil || len(first.Events) != 0 || first.Cursor == nil || first.NextPollMs != 2000 {
+		t.Fatalf("the first poll: %+v, %v", first, err)
+	}
+	sent, err := hub.Pages.Send(ctx, "signups", pages.SendIn{ID: p.ID, Key: "m-1", Text: "Why did it drop?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := poll(first.Cursor)
+	if err != nil || len(next.Events) != 1 || next.Events[0].Data.MessageID != sent.ID || next.Events[0].Data.Page != "signups" {
+		t.Fatalf("the poll after a message: %+v, %v", next, err)
+	}
+	bad := "nope"
+	_, err = poll(&bad)
+	var wire *jsonrpc.Error
+	if !errors.As(err, &wire) || wire.Code != -32602 || !strings.Contains(wire.Message, "poll again with no cursor") {
+		t.Errorf("a bad cursor: %v", err)
 	}
 }
 
@@ -560,5 +613,166 @@ func TestTheKeyIsNotSentAfterARedirect(t *testing.T) {
 	}
 	if got != "" {
 		t.Errorf("the key followed a redirect to another address: %q", got)
+	}
+}
+
+// rawStdio runs `hitokoma mcp` for a data folder and talks to it in JSON lines, as a
+// client that sends whatever it likes does. ask sends one request and returns the answer.
+func rawStdio(t *testing.T, dir string) (ask func(line string) map[string]any) {
+	t.Helper()
+	toCmd, fromTest := io.Pipe()
+	fromCmd, toTest := io.Pipe()
+	done := make(chan int, 1)
+	var stderr bytes.Buffer
+	go func() { done <- mcpCommand([]string{"-data-dir", dir}, toCmd, toTest, &stderr) }()
+	t.Cleanup(func() {
+		_ = fromTest.Close()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("hitokoma mcp didn't stop")
+		}
+	})
+	lines := bufio.NewScanner(fromCmd)
+	lines.Buffer(make([]byte, 1<<20), 1<<24)
+	return func(line string) map[string]any {
+		t.Helper()
+		if _, err := io.WriteString(fromTest, line+"\n"); err != nil {
+			t.Fatalf("write: %v\n%s", err, stderr.String())
+		}
+		for lines.Scan() {
+			var m map[string]any
+			if json.Unmarshal(lines.Bytes(), &m) == nil && m["id"] != nil {
+				return m
+			}
+		}
+		t.Fatalf("hitokoma mcp stopped: %v\n%s", lines.Err(), stderr.String())
+		return nil
+	}
+}
+
+func rpcCode(m map[string]any) float64 {
+	if e, ok := m["error"].(map[string]any); ok {
+		code, _ := e["code"].(float64)
+		return code
+	}
+	return 0
+}
+
+const meta2026 = `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28",` +
+	`"io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"raw","version":"0"}}`
+
+// Through `hitokoma mcp`, events/* is for clients of 2026-07-28 and later, each request
+// carrying its own revision; anything else is refused, and the proxy goes on serving.
+func TestEventsOverStdioAreForTheirRevision(t *testing.T) {
+	hub := startLocalHub(t)
+	hub.CreatePage(t, "signups")
+
+	old := rawStdio(t, hub.dir)
+	init := old(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"old","version":"0"}}}`)
+	result, _ := init["result"].(map[string]any)
+	if caps, _ := result["capabilities"].(map[string]any); caps == nil || caps["extensions"] != nil || caps["tools"] == nil {
+		t.Errorf("an older client's initialize: %v", init)
+	}
+	old(`{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n" + `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
+	if got := old(`{"jsonrpc":"2.0","id":3,"method":"events/list","params":{}}`); rpcCode(got) != -32601 {
+		t.Errorf("events/list from an older client: %v", got)
+	}
+
+	ask := rawStdio(t, hub.dir)
+	if got := ask(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{` + meta2026 + `}}`); got["result"] == nil {
+		t.Fatalf("discover: %v", got)
+	}
+	for _, line := range []string{
+		`{"jsonrpc":"2.0","id":2,"method":"events/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"events/poll","params":null}`,
+		`{"jsonrpc":"2.0","id":4,"method":"events/poll","params":{"name":"page_message","arguments":{"page":"signups"}}}`,
+	} {
+		if got := ask(line); rpcCode(got) != -32601 {
+			t.Errorf("%s: %v", line, got)
+		}
+	}
+	got := ask(`{"jsonrpc":"2.0","id":5,"method":"events/poll","params":{` + meta2026 + `,"name":"page_message","arguments":{"page":"signups"}}}`)
+	if res, _ := got["result"].(map[string]any); res == nil || res["cursor"] == nil {
+		t.Errorf("a poll after the refusals: %v", got)
+	}
+	got = ask(`{"jsonrpc":"2.0","id":6,"method":"events/poll","params":{` + meta2026 + `,"name":"page_message"}}`)
+	if rpcCode(got) != -32602 {
+		t.Errorf("a poll with no arguments, refused by the hub: %v", got)
+	}
+}
+
+// A hub without events, an older one, gets a proxy that offers none.
+func TestAnOlderHubOffersNoEvents(t *testing.T) {
+	plain := sdk.NewServer(&sdk.Implementation{Name: "hitokoma", Version: "0.3.0"}, nil)
+	plain.AddTool(&sdk.Tool{Name: "list_pages", InputSchema: map[string]any{"type": "object"}},
+		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			return &sdk.CallToolResult{}, nil
+		})
+	srv := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return plain },
+		&sdk.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	if err := local.WriteURL(dir, srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.WriteKey(dir, "hk_any"); err != nil {
+		t.Fatal(err)
+	}
+	cs := assistant(t, dir)
+	if caps := cs.InitializeResult().Capabilities; caps == nil || caps.Extensions[hubmcp.EventsExtension] != nil {
+		t.Errorf("events offered for a hub without them: %+v", caps)
+	}
+}
+
+// The proxy writes an event's name in Mcp-Name as the hub reads it back: the hub finds
+// the header and the request agree, whatever the name, and says it has no such event.
+func TestAnyEventNameReachesTheHub(t *testing.T) {
+	hub := startLocalHub(t)
+	ask := rawStdio(t, hub.dir)
+	if got := ask(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{` + meta2026 + `}}`); got["result"] == nil {
+		t.Fatalf("discover: %v", got)
+	}
+	for i, name := range []string{"page_changed", "ページ", " padded", "tab\tin", "=?base64?eA==?=", "Name"} {
+		q, _ := json.Marshal(name)
+		got := ask(fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"events/poll","params":{%s,"name":%s,"arguments":{"page":"x"}}}`,
+			i+2, meta2026, q))
+		if rpcCode(got) != -32023 {
+			t.Errorf("%q: %v", name, got)
+		}
+	}
+}
+
+// The assistant sees the hub's tools as the hub describes them, hints and titles included,
+// and the hub's name for itself.
+func TestTheProxyShowsWhatTheHubSays(t *testing.T) {
+	hub := startLocalHub(t)
+	cs := assistant(t, hub.dir)
+	res, err := cs.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The hub's own tools, from its MCP server.
+	ct, st := sdk.NewInMemoryTransports()
+	if _, err := hubmcp.NewServer(hub.Pages, guide.Load(nil)).Connect(t.Context(), st, nil); err != nil {
+		t.Fatal(err)
+	}
+	direct, err := sdk.NewClient(&sdk.Implementation{Name: "direct", Version: "0"}, nil).Connect(t.Context(), ct, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = direct.Close() })
+	own, err := direct.ListTools(t.Context(), nil)
+	if err != nil || len(own.Tools) != len(res.Tools) {
+		t.Fatalf("the hub's tools: %d, %v", len(own.Tools), err)
+	}
+	for i, tool := range res.Tools {
+		if tool.Title == "" || !reflect.DeepEqual(tool.Annotations, own.Tools[i].Annotations) || tool.Title != own.Tools[i].Title {
+			t.Errorf("%s arrived as %q %+v, the hub says %q %+v", tool.Name, tool.Title, tool.Annotations,
+				own.Tools[i].Title, own.Tools[i].Annotations)
+		}
+	}
+	if id := cs.InitializeResult().ServerInfo; id.Title != "Hitokoma" || len(id.Icons) != 1 {
+		t.Errorf("the proxy's name for itself: %+v", id)
 	}
 }

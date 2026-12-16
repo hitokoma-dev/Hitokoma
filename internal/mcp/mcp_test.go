@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -506,5 +507,49 @@ func TestAFreeformPage(t *testing.T) {
 	into(t, call(t, s, "get_page", map[string]any{"name": "studio"}), &got)
 	if got.Style != "freeform" || string(got.Data) != `{}` || !strings.Contains(got.Source, "Clay by the sea") {
 		t.Errorf("get_page: %+v", got)
+	}
+}
+
+// hints are what each tool says calling it does: read-only, destructive. Every one stays on
+// the hub (openWorldHint false) and none says it's safe to call twice.
+var hints = map[string][2]bool{
+	"page_guide": {true, false}, "get_page": {true, false}, "view_page": {true, false}, "list_pages": {true, false},
+	"create_page": {false, false}, "wait_for_messages": {false, false}, "reply": {false, false},
+	"update_page": {false, true}, "push_data": {false, true},
+}
+
+// checkHints checks every tool's title and hints against hints, and that there's no tool
+// without them.
+func checkHints(t *testing.T, tools []*sdk.Tool) {
+	t.Helper()
+	if len(tools) != len(hints) {
+		t.Errorf("%d tools, %d with hints", len(tools), len(hints))
+	}
+	for _, tool := range tools {
+		want, ok := hints[tool.Name]
+		a := tool.Annotations
+		if !ok || tool.Title == "" || a == nil || a.ReadOnlyHint != want[0] || a.DestructiveHint == nil ||
+			*a.DestructiveHint != want[1] || a.IdempotentHint || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Errorf("%s: %q %+v, want read-only %v, destructive %v", tool.Name, tool.Title, a, want[0], want[1])
+		}
+	}
+}
+
+// Each tool tells a client what calling it does, and the hub names itself with a title and
+// an icon that travel in the answer.
+func TestToolsSayWhatTheyDo(t *testing.T) {
+	_, s, _ := setup(t)
+	res, err := s.ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkHints(t, res.Tools)
+	id := s.InitializeResult().ServerInfo
+	if id.Title != "Hitokoma" || id.WebsiteURL == "" || len(id.Icons) != 1 {
+		t.Fatalf("the hub's name for itself: %+v", id)
+	}
+	png, ok := strings.CutPrefix(id.Icons[0].Source, "data:image/png;base64,")
+	if b, err := base64.StdEncoding.DecodeString(png); !ok || err != nil || !bytes.HasPrefix(b, []byte("\x89PNG")) {
+		t.Errorf("the icon is a PNG in the answer: %.40q", id.Icons[0].Source)
 	}
 }

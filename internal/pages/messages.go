@@ -296,7 +296,7 @@ func (s *Service) Collect(ctx context.Context, key, name string, in CollectIn) (
 	defer timer.Stop()
 	for last := wait == 0; ; {
 		rang := s.bell().watch(inboxBell(p.ID)) // before the read, so a send in between isn't missed
-		msgs, err := s.Store.Claim(ctx, key, p.ID, in.Action, limit, HoldFor)
+		msgs, err := s.Store.Claim(ctx, key, p.ID, in.Action, limit, holdFor)
 		switch {
 		case errors.Is(err, store.ErrKeyReplaced):
 			return nil, ErrKeyReplaced

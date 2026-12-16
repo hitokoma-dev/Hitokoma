@@ -244,3 +244,72 @@ func TestAPagesMessagesGoWithIt(t *testing.T) {
 		t.Errorf("the new page's conversation: %+v", all)
 	}
 }
+
+// What the page_message event reads: the owner's typed messages after an id, the newest
+// message's id, and a typed message whose hold ran out in a window. Ids and times only.
+func TestWhatTheMessageEventReads(t *testing.T) {
+	st, key, p := hubWithPage(t)
+	ctx := t.Context()
+	if last, err := st.LastMessageID(ctx, p.ID); err != nil || last != 0 {
+		t.Errorf("a page with no messages: %d, %v", last, err)
+	}
+	one, _, _ := st.AddOwnerMessage(ctx, p.ID, store.NewMessage{Text: "one", Key: "k1"}, anything)
+	button, _, _ := st.AddOwnerMessage(ctx, p.ID, store.NewMessage{Action: "acknowledge", Item: "INC-1", Key: "k2"}, anything)
+	two, _, _ := st.AddOwnerMessage(ctx, p.ID, store.NewMessage{Text: "two", Key: "k3"}, anything)
+	reply, _, _ := st.Reply(ctx, one.ID, "done", "")
+	three, _, _ := st.AddOwnerMessage(ctx, p.ID, store.NewMessage{Text: "three", Key: "k4"}, anything)
+
+	marks, err := st.TypedAfter(ctx, p.ID, 0, three.ID, time.Time{}, 10)
+	if err != nil || len(marks) != 3 || marks[0].ID != one.ID || marks[1].ID != two.ID || marks[2].ID != three.ID || marks[0].At.IsZero() {
+		t.Errorf("typed messages, oldest first, without the button's answer or the reply: %+v, %v", marks, err)
+	}
+	if marks, _ := st.TypedAfter(ctx, p.ID, one.ID, three.ID, time.Time{}, 1); len(marks) != 1 || marks[0].ID != two.ID {
+		t.Errorf("after the first, one at most: %+v", marks)
+	}
+	if marks, _ := st.TypedAfter(ctx, p.ID, 0, two.ID, time.Time{}, 10); len(marks) != 2 || marks[1].ID != two.ID {
+		t.Errorf("up to the second: %+v", marks)
+	}
+	// Sent at or after a second, and before it: the same read leaves the older out.
+	later := time.Now().Add(time.Hour)
+	if marks, _ := st.TypedAfter(ctx, p.ID, 0, three.ID, later, 10); len(marks) != 0 {
+		t.Errorf("none sent an hour from now: %+v", marks)
+	}
+	if older, _ := st.TypedBefore(ctx, p.ID, 0, three.ID, later); !older {
+		t.Error("all were sent before an hour from now")
+	}
+	if older, _ := st.TypedBefore(ctx, p.ID, three.ID, three.ID, later); older {
+		t.Error("nothing typed after the newest")
+	}
+	if id, err := st.PageIDByName(ctx, p.Name); err != nil || id != p.ID {
+		t.Errorf("the page's id by its name: %q, %v", id, err)
+	}
+	if _, err := st.PageIDByName(ctx, "nope"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("no such page: %v", err)
+	}
+	if last, _ := st.LastMessageID(ctx, p.ID); last != three.ID || button.ID >= last || reply.ID >= last {
+		t.Errorf("the newest message: %d", last)
+	}
+
+	// Held for no time, two's and three's holds have run out by now, at the same second;
+	// one is answered. The last hold to run out is the one told of, the later message on a
+	// tie. (internal/pages tests holds that run out at different times.)
+	if got, _ := st.Claim(ctx, key, p.ID, "", 2, -time.Second); len(got) != 2 {
+		t.Fatalf("the claim: %+v", got)
+	}
+	now := time.Now()
+	m, ok, err := st.HoldRanOut(ctx, p.ID, now.Add(-time.Minute), now)
+	if err != nil || !ok || m.ID != three.ID {
+		t.Errorf("the last hold that ran out in the window: %+v, %v, %v", m, ok, err)
+	}
+	if _, ok, _ := st.HoldRanOut(ctx, p.ID, now, now.Add(time.Minute)); ok {
+		t.Error("no hold ran out after now")
+	}
+	for _, id := range []int64{two.ID, three.ID} {
+		if _, _, err := st.Reply(ctx, id, "late", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, ok, _ := st.HoldRanOut(ctx, p.ID, now.Add(-time.Minute), now); ok {
+		t.Error("an answered message isn't waiting again")
+	}
+}

@@ -71,6 +71,15 @@ func (b *bell) listening(pageID string) (stop func()) {
 	}
 }
 
+// seen notes that a client subscribed to a page's page_message event polled it just now,
+// with a cursor: a client that keeps polling, every few seconds. It counts as listening
+// until pollGap has passed.
+func (b *bell) seen(pageID string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.ended[pageID] = time.Now()
+}
+
 // online reports whether an agent is waiting for the page's messages now, or was a moment
 // ago.
 func (b *bell) online(pageID string) bool {
