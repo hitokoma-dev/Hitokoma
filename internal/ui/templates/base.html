@@ -1,0 +1,31 @@
+{{/* What every screen starts with. No inline scripts or styles anywhere: the hub's
+     Content-Security-Policy allows only its own files. */}}
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}}</title>
+<link rel="icon" href="{{static "favicon.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{static "hub.css"}}">
+</head>
+{{end}}
+
+{{/* The logo in lilac on a dark screen, as the screens follow the system's setting. */}}
+{{define "logo-img"}}<picture><source media="(prefers-color-scheme: dark)" srcset="{{static "logo-dark.svg"}}"><img src="{{static "logo.svg"}}" alt="Hitokoma" width="152" height="28"></picture>{{end}}
+
+{{define "logo"}}<a class="logo" href="/" aria-label="Hitokoma home">{{template "logo-img" .}}</a>{{end}}
+
+{{/* For a visitor: home is the owner's, so the logo leads nowhere. */}}
+{{define "logo-plain"}}<span class="logo">{{template "logo-img" .}}</span>{{end}}
+
+{{/* The row with the logo and, for the owner, the way out. */}}
+{{define "header-row"}}<div class="hub-header-row">
+  {{template "logo" .}}
+  {{if .SignedIn}}<form method="post" action="/signout"><button class="link">Sign out</button></form>{{end}}
+</div>{{end}}
+
+{{/* A time as words, with the exact time on hover. The page's script rewrites both in the
+     reader's own time zone. */}}
+{{define "ago"}}<time datetime="{{iso .}}" title="{{exact .}}">{{ago .}}</time>{{end}}

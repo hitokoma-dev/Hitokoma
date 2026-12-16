@@ -1,0 +1,4 @@
+# Made when the demo runs: when the stand-in incidents opened, and which ones were
+# acknowledged.
+.tickets.json
+.acknowledged.json

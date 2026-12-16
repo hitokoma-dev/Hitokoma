@@ -1,0 +1,31 @@
+{{/* The page a sign-in link opens. The link's token is after the #, which only the
+     browser has: the script hands it to the button. Without a token, or after a link
+     that no longer works, the page says how to get a link. */}}
+{{define "signin"}}{{template "head" .}}
+<body>
+<main class="notice">
+  {{template "logo" .}}
+  <div id="with-link" hidden>
+    <h1>Sign in to this hub</h1>
+    <p class="quiet">This link works once. It keeps this browser signed in for 30 days.</p>
+    <form method="post" action="/signin" class="actions">
+      <input type="hidden" name="t" id="token">
+      <button class="key key-main">Sign in</button>
+    </form>
+  </div>
+  <div id="no-link">
+    {{if .Failed}}
+    <h1>This sign-in link no longer works</h1>
+    <p class="quiet">A link works once, for ten minutes. For a new one, run this on the machine where the hub runs:</p>
+    {{else}}
+    <h1>Sign in to open this hub</h1>
+    <p class="quiet">Run this on the machine where the hub runs, and open the link it prints:</p>
+    {{end}}
+    <code class="code cut">hitokoma login</code>
+    <p class="small quiet">In a container: docker exec &lt;container&gt; /hitokoma login</p>
+  </div>
+</main>
+<script type="module" src="{{static "js/signin.js"}}"></script>
+</body>
+</html>
+{{end}}

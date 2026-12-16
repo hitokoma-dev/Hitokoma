@@ -1,0 +1,1732 @@
+/* The page styles and the blocks (hitokoma/blocks). Linked into every sealed page before
+   Tailwind runs.
+
+   A style is chosen for the page's job and stored on its version; the hub writes it on
+   <html data-style="…">. Each style sets the same tokens theme.css maps for Tailwind, so
+   a page's bg-background or text-muted-foreground follow the style, in light and dark,
+   without the page doing anything.
+
+   Each colour is light-dark(light, dark): dark follows the reader's system setting
+   through color-scheme, and the hub can force one with data-scheme="light" or "dark".
+
+   Same layer order as Tailwind's own output, so the blocks (components) sit above its
+   reset (base) and below the classes a page writes (utilities). The tokens stay outside
+   any layer. */
+@layer theme, base, components, utilities;
+
+/* ---------- Graphite: the look every style shares ----------
+   Cool white and near-black, Geist for text and headlines, Geist Mono for labels, times
+   and figures in lists, and one electric-blue accent. Calm, quick to read and plainly not
+   anyone else's brand. The styles differ in layout and density, not in paint. */
+
+:root[data-style] {
+  color-scheme: light dark;
+  background: var(--background);
+  --body-font: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --display-font: var(--body-font);
+  --mono-font: "Geist Mono Variable", ui-monospace, monospace;
+  --number-font: var(--display-font);
+
+  /* Readable at a glance: body text at 16px, nothing a reader needs below 13px, and the
+     small sizes a page's own code asks for (Tailwind's text-xs and text-sm) raised to
+     match. */
+  --body-size: 16px;
+  --body-leading: 1.6;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.55;
+
+  --page-width: 72rem;
+  --measure: 40rem;
+  --section-gap: clamp(2.75rem, 1.5rem + 3.5vw, 4.5rem);
+  --headline-size: clamp(2rem, 1.4rem + 2.2vw, 3rem);
+  --headline-weight: 560;
+  --headline-leading: 1.02;
+  --headline-tracking: -0.045em;
+  --title-size: 1.625rem;
+  --number-size: clamp(3.25rem, 2rem + 5vw, 6rem);
+
+  --background: light-dark(#fbfbfc, #0a0a0b);
+  --foreground: light-dark(#0b0c0f, #ededef);
+  --card: light-dark(#ffffff, #111113);
+  --card-foreground: light-dark(#0b0c0f, #ededef);
+  --popover: light-dark(#ffffff, #111113);
+  --popover-foreground: light-dark(#0b0c0f, #ededef);
+  --primary: light-dark(#0b0c0f, #ededef);
+  --primary-foreground: light-dark(#fbfbfc, #0a0a0b);
+  --secondary: light-dark(#eff0f3, #1a1b1f);
+  --secondary-foreground: light-dark(#0b0c0f, #ededef);
+  --muted: light-dark(#eff0f3, #1a1b1f);
+  --muted-foreground: light-dark(#4b4f5c, #a3a7b1);
+  --accent: light-dark(#eff0f3, #1a1b1f);
+  --accent-foreground: light-dark(#0b0c0f, #ededef);
+  --destructive: light-dark(#d1342f, #ff7166);
+  --border: light-dark(#e4e5ea, #232429);
+  --input: light-dark(#dcdde3, #2a2b31);
+  --ring: light-dark(#9ea2ad, #5c606b);
+  /* The accent: --emphasis for text, in a shade that reads as text, and --chart-1 for
+     marks. The series follow: five hues whose neighbours stay apart for colour-blind
+     readers (checked with the dataviz palette validator, light and dark). Green and red
+     are kept for good and bad. */
+  --emphasis: light-dark(#2448ff, #7f9bff);
+  --chart-1: light-dark(#2448ff, #5f7cf5);
+  --chart-2: light-dark(#b86e00, #c98500);
+  --chart-3: light-dark(#008f86, #14a090);
+  --chart-4: light-dark(#7c3aed, #9472f5);
+  --chart-5: light-dark(#c8237c, #dc4f90);
+  --chart-muted: light-dark(#d6d8df, #2d2f36);
+  --chart-grid: light-dark(#eceef2, #1c1d21);
+  --chart-axis: light-dark(#4b4f5c, #a3a7b1);
+  --positive: light-dark(#0a7f4f, #4fd88f);
+  --negative: light-dark(#d1342f, #ff7166);
+  --warning: light-dark(#a15c00, #fbbf24);
+}
+:root[data-scheme="light"] {
+  color-scheme: light;
+}
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* ---------- The page's accent: <Page accent="…">, blue unless it says ----------
+   Each puts its hue first; the others follow in the order that keeps neighbours apart. */
+
+:root[data-style][data-accent="violet"] {
+  --emphasis: light-dark(#6d32e0, #b39dff);
+  --chart-1: light-dark(#7c3aed, #9472f5);
+  --chart-2: light-dark(#b86e00, #c98500);
+  --chart-3: light-dark(#008f86, #14a090);
+  --chart-4: light-dark(#2448ff, #5f7cf5);
+  --chart-5: light-dark(#c8237c, #dc4f90);
+}
+:root[data-style][data-accent="teal"] {
+  --emphasis: light-dark(#00716a, #3fcfbf);
+  --chart-1: light-dark(#008f86, #14a090);
+  --chart-2: light-dark(#b86e00, #c98500);
+  --chart-3: light-dark(#2448ff, #5f7cf5);
+  --chart-4: light-dark(#c8237c, #dc4f90);
+  --chart-5: light-dark(#7c3aed, #9472f5);
+}
+:root[data-style][data-accent="amber"] {
+  --emphasis: light-dark(#8a5300, #f0b44a);
+  --chart-1: light-dark(#b86e00, #c98500);
+  --chart-2: light-dark(#2448ff, #5f7cf5);
+  --chart-3: light-dark(#008f86, #14a090);
+  --chart-4: light-dark(#7c3aed, #9472f5);
+  --chart-5: light-dark(#c8237c, #dc4f90);
+}
+:root[data-style][data-accent="magenta"] {
+  --emphasis: light-dark(#b01f6c, #f483b8);
+  --chart-1: light-dark(#c8237c, #dc4f90);
+  --chart-2: light-dark(#2448ff, #5f7cf5);
+  --chart-3: light-dark(#b86e00, #c98500);
+  --chart-4: light-dark(#008f86, #14a090);
+  --chart-5: light-dark(#7c3aed, #9472f5);
+}
+
+/* ---------- brief: explain one conclusion ----------
+   The conclusion set large, a reading measure, and each section's heading beside its
+   evidence on wide screens. */
+
+:root[data-style="brief"] {
+  --page-width: 68rem;
+  --headline-size: clamp(2.5rem, 1.5rem + 3.8vw, 4.5rem);
+  --number-size: clamp(3.5rem, 2rem + 6vw, 7rem);
+}
+
+/* ---------- report: an argument with evidence ----------
+   Sections numbered in order and given the full width, for the charts and exact
+   figures a review needs. */
+
+:root[data-style="report"] {
+  --page-width: 72rem;
+  --headline-size: clamp(2.25rem, 1.4rem + 3vw, 3.75rem);
+}
+
+/* Report and monitor are dashboards: their sections are panels on a grey ground. */
+:root:is([data-style="report"], [data-style="monitor"]) {
+  --background: light-dark(#f4f5f7, #0a0a0b);
+  --card: light-dark(#ffffff, #141518);
+  --panel-gap: 1rem;
+}
+
+/* ---------- monitor: watch something over time ----------
+   Compact by spacing, never by smaller text: a modest headline with its controls beside
+   it, tighter sections, scanned in seconds. */
+
+:root[data-style="monitor"] {
+  --page-width: 68rem;
+  --section-gap: clamp(2.25rem, 1.5rem + 2vw, 3rem);
+  --headline-size: clamp(1.5rem, 1.15rem + 0.9vw, 1.875rem);
+  --title-size: 1.375rem;
+  --number-size: clamp(2.75rem, 2rem + 3vw, 4rem);
+}
+
+/* ---------- records: work through a list ----------
+   A wide page: a compact headline, then the list with the selected item beside it. */
+
+:root[data-style="records"] {
+  --page-width: 84rem;
+  --section-gap: clamp(2rem, 1.5rem + 1.5vw, 2.75rem);
+  --headline-size: clamp(1.625rem, 1.2rem + 1.2vw, 2.25rem);
+  --title-size: 1.375rem;
+}
+
+/* ---------- decision: choose between options ----------
+   The recommendation first, then what decides it: the inputs beside the options. */
+
+:root[data-style="decision"] {
+  --page-width: 76rem;
+  --headline-size: clamp(2.25rem, 1.4rem + 3vw, 3.75rem);
+}
+
+/* ---------- app: a page its owner uses ----------
+   A game, a tool, a list they keep: a modest headline over the controls, at a width a
+   hand can work in. */
+
+:root[data-style="app"] {
+  --page-width: 48rem;
+  --section-gap: clamp(1.75rem, 1.25rem + 1.5vw, 2.5rem);
+  --headline-size: clamp(1.625rem, 1.2rem + 1.2vw, 2.25rem);
+  --title-size: 1.25rem;
+}
+
+/* ---------- The page's body ---------- */
+
+@layer base {
+  :root[data-style] body {
+    background: var(--background);
+    color: var(--foreground);
+    font-size: var(--body-size);
+    line-height: var(--body-leading);
+  }
+}
+
+/* ---------- Blocks ---------- */
+
+@layer components {
+  .hk-page {
+    max-width: var(--page-width);
+    margin: 0 auto;
+    padding: clamp(1.75rem, 1rem + 3vw, 4.5rem) clamp(1rem, 0.25rem + 3vw, 3rem) 5rem;
+  }
+
+  /* Headline: the page's conclusion, set large, with an optional figure beside it. */
+  .hk-headline {
+    display: grid;
+    gap: 2rem 3.5rem;
+    padding-bottom: clamp(2rem, 1.5rem + 2vw, 3.5rem);
+    border-bottom: 1px solid var(--border);
+  }
+  .hk-headline-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  @media (min-width: 52rem) {
+    .hk-headline:has(> .hk-headline-aside) {
+      grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem);
+      align-items: end;
+    }
+    .hk-headline-aside {
+      border-left: 1px solid var(--border);
+      padding-left: 2.5rem;
+    }
+    .hk-headline:has(> .hk-headline-actions) {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+    .hk-headline:has(> .hk-headline-actions) > .hk-headline-aside {
+      grid-column: 1 / -1;
+      border-left: 0;
+      padding-left: 0;
+    }
+  }
+  .hk-eyebrow {
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--emphasis);
+  }
+  .hk-title {
+    margin-top: 1rem;
+    max-width: 22ch;
+    font-family: var(--display-font);
+    font-size: var(--headline-size);
+    font-weight: var(--headline-weight);
+    line-height: var(--headline-leading);
+    letter-spacing: var(--headline-tracking);
+    text-wrap: balance;
+    font-optical-sizing: auto;
+  }
+  .hk-headline[data-length] .hk-title {
+    line-height: 1.1;
+  }
+  .hk-headline[data-length="long"] .hk-title {
+    font-size: max(2.125rem, calc(var(--headline-size) * 0.8));
+    max-width: 26ch;
+  }
+  .hk-headline[data-length="longer"] .hk-title {
+    font-size: max(1.875rem, calc(var(--headline-size) * 0.64));
+    max-width: 30ch;
+  }
+  .hk-headline[data-length="longest"] .hk-title {
+    font-size: max(1.75rem, calc(var(--headline-size) * 0.52));
+    max-width: 34ch;
+  }
+  .hk-headline > div > .hk-title:first-child {
+    margin-top: 0;
+  }
+  .hk-lead {
+    margin-top: 1.5rem;
+    max-width: var(--measure);
+    font-size: 1.25rem;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .hk-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin-top: 1.25rem;
+    font-size: 0.9375rem;
+    color: var(--muted-foreground);
+  }
+
+  /* BigNumber: one figure that answers the question. */
+  .hk-number-label {
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted-foreground);
+  }
+  .hk-number-value {
+    margin-top: 0.5rem;
+    font-family: var(--number-font);
+    font-size: var(--number-size);
+    font-weight: var(--headline-weight);
+    line-height: 0.95;
+    letter-spacing: -0.055em;
+    font-variant-numeric: lining-nums tabular-nums;
+    font-optical-sizing: auto;
+    white-space: nowrap;
+  }
+  .hk-number-detail {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    color: var(--muted-foreground);
+  }
+
+  /* Stats: a few figures in one row, divided by hairlines. */
+  .hk-stats {
+    display: grid;
+    grid-template-columns: var(--hk-columns, repeat(3, minmax(0, 1fr)));
+    border-block: 1px solid var(--border);
+  }
+  .hk-stat {
+    padding: 1.25rem 1.5rem 1.25rem 0;
+  }
+  .hk-stat + .hk-stat {
+    border-left: 1px solid var(--border);
+    padding-left: 1.5rem;
+  }
+  /* On a phone, two to a row; a figure left over, or the lead, takes the whole row. */
+  @media (max-width: 40rem) {
+    .hk-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hk-stat,
+    .hk-stat + .hk-stat {
+      padding: 1rem 1rem 1rem 0;
+      border-left: 0;
+      border-top: 1px solid var(--border);
+    }
+    .hk-stats > .hk-stat:is(:nth-child(1), :nth-child(2)) {
+      border-top: 0;
+    }
+    .hk-stats > .hk-stat:nth-child(even) {
+      border-left: 1px solid var(--border);
+      padding-left: 1rem;
+    }
+    .hk-stats > .hk-stat:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+    .hk-stats[data-lead] > .hk-stat:first-child {
+      grid-column: 1 / -1;
+    }
+    .hk-stats[data-lead] > .hk-stat:nth-child(2) {
+      border-top: 1px solid var(--border);
+    }
+    .hk-stats[data-lead] > .hk-stat:nth-child(n + 2) {
+      grid-column: auto;
+      border-left: 0;
+      padding-left: 0;
+    }
+    .hk-stats[data-lead] > .hk-stat:nth-child(odd):not(:first-child) {
+      border-left: 1px solid var(--border);
+      padding-left: 1rem;
+    }
+    .hk-stats[data-lead] > .hk-stat:last-child:nth-child(even) {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 22rem) {
+    .hk-stats {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hk-stats > .hk-stat:nth-child(n),
+    .hk-stats[data-lead] > .hk-stat:nth-child(n) {
+      grid-column: auto;
+      border-left: 0;
+      border-top: 1px solid var(--border);
+      padding-left: 0;
+    }
+    .hk-stats > .hk-stat:first-child {
+      border-top: 0;
+    }
+  }
+  .hk-stat-label {
+    font-size: 0.9375rem;
+    color: var(--muted-foreground);
+  }
+  .hk-stat-value {
+    margin-top: 0.25rem;
+    font-family: var(--number-font);
+    font-size: 1.875rem;
+    font-weight: var(--headline-weight);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .hk-stat-detail {
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+  /* Half a phone's width: a little smaller, and a long figure wraps rather than spill. */
+  @media (max-width: 40rem) {
+    .hk-stat-value {
+      font-size: 1.625rem;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .hk-up {
+    color: var(--positive);
+  }
+  .hk-down {
+    color: var(--negative);
+  }
+  .hk-flat {
+    color: var(--muted-foreground);
+  }
+
+  /* Section: a heading and its lead on the left, the evidence on the right; stacked on a
+     phone, and in styles that read top to bottom. */
+  .hk-section {
+    display: grid;
+    align-content: start;
+    gap: 1.25rem 3.5rem;
+    margin-top: var(--section-gap);
+  }
+  .hk-headline + .hk-section,
+  .hk-stats + .hk-section {
+    margin-top: calc(var(--section-gap) * 0.8);
+  }
+  .hk-section + .hk-section {
+    border-top: 1px solid var(--border);
+    padding-top: var(--section-gap);
+  }
+  @media (min-width: 52rem) {
+    :root[data-style="brief"] .hk-section:not(.hk-full) {
+      grid-template-columns: minmax(0, 19rem) minmax(0, 1fr);
+    }
+  }
+  .hk-section-title {
+    font-family: var(--display-font);
+    font-size: var(--title-size);
+    font-weight: var(--headline-weight);
+    line-height: 1.2;
+    letter-spacing: -0.028em;
+    text-wrap: balance;
+  }
+  .hk-section-head > .hk-eyebrow + .hk-section-title {
+    margin-top: 0.625rem;
+  }
+  .hk-section-lead {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+    max-width: var(--measure);
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .hk-section-body {
+    min-width: 0;
+  }
+  /* Prose written straight into a section reads as prose, even at full width: a reading
+     measure, and a gap between paragraphs. */
+  .hk-section-body > p {
+    max-width: var(--measure);
+  }
+  .hk-section-body > p + p {
+    margin-top: 1em;
+  }
+
+  /* RankedBars: labelled bars, largest first; the one that matters in the accent. */
+  .hk-bars {
+    display: grid;
+    gap: 1.125rem;
+  }
+  .hk-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.375rem 1rem;
+    align-items: baseline;
+  }
+  .hk-bar-label {
+    min-width: 0;
+  }
+  .hk-bar-label small {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+  .hk-bar-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+  }
+  .hk-bar-track {
+    grid-column: 1 / -1;
+    height: 0.3125rem;
+    border-radius: 999px;
+    background: var(--muted);
+    overflow: hidden;
+  }
+  .hk-bar-fill {
+    height: 100%;
+    border-radius: inherit;
+    background: var(--chart-muted);
+  }
+  .hk-bar[data-highlight] .hk-bar-fill {
+    background: var(--chart-1);
+  }
+  .hk-bar:not([data-highlight]) .hk-bar-value {
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+  .hk-caption {
+    margin-top: 1.25rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+
+  /* Timeline: what happened when, oldest first. */
+  .hk-timeline {
+    display: grid;
+  }
+  .hk-event {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  .hk-event-time {
+    padding-top: 0.125rem;
+    font-family: var(--mono-font);
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-event-body {
+    position: relative;
+    padding: 0 0 1.75rem 1.5rem;
+    border-left: 1px solid var(--border);
+  }
+  .hk-event:last-child .hk-event-body {
+    padding-bottom: 0;
+  }
+  .hk-event-body::before {
+    content: "";
+    position: absolute;
+    left: -0.3125rem;
+    top: 0.45rem;
+    width: 0.5625rem;
+    height: 0.5625rem;
+    border-radius: 999px;
+    background: var(--hk-surface, var(--background));
+    border: 1.5px solid var(--muted-foreground);
+  }
+  .hk-event[data-mark] .hk-event-body::before {
+    background: var(--emphasis);
+    border-color: var(--emphasis);
+  }
+  .hk-event[data-tone="negative"] .hk-event-body::before {
+    border-color: var(--negative);
+  }
+  .hk-event[data-tone="positive"] .hk-event-body::before {
+    border-color: var(--positive);
+  }
+  .hk-event[data-tone="negative"][data-mark] .hk-event-body::before {
+    background: var(--negative);
+  }
+  .hk-event[data-tone="positive"][data-mark] .hk-event-body::before {
+    background: var(--positive);
+  }
+  .hk-event-title {
+    font-weight: 560;
+  }
+  .hk-event-text {
+    margin-top: 0.25rem;
+    font-size: 1rem;
+    color: var(--muted-foreground);
+    max-width: var(--measure);
+  }
+  @media (max-width: 30rem) {
+    .hk-event {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
+    }
+    .hk-event-time {
+      padding-left: 1.5rem;
+      border-left: 1px solid var(--border);
+    }
+  }
+
+  /* Findings: what changed, why it matters, and its source. Most important first. */
+  .hk-findings {
+    counter-reset: hk-finding;
+  }
+  .hk-finding {
+    counter-increment: hk-finding;
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 0 1rem;
+    padding: 1.5rem 0;
+    border-top: 1px solid var(--border);
+  }
+  .hk-finding:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .hk-finding::before {
+    content: counter(hk-finding, decimal-leading-zero);
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    line-height: 2;
+    color: var(--emphasis);
+  }
+  .hk-finding-title {
+    font-family: var(--display-font);
+    font-size: 1.3125rem;
+    font-weight: 540;
+    line-height: 1.3;
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+  }
+  .hk-finding-why {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+    max-width: var(--measure);
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .hk-finding-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+  .hk-tag {
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--foreground);
+  }
+
+  /* Links to sources look like links in every block. */
+  .hk-link {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--emphasis) 70%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.2em;
+  }
+  .hk-link:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* A button that answers the agent, and one of the page's own (hk-button): quiet,
+     bordered, and clearly a button. */
+  .hk-answer,
+  .hk-button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .hk-answer:hover:not(:disabled),
+  .hk-button:hover:not(:disabled) {
+    background: var(--muted);
+  }
+  .hk-answer:focus-visible,
+  .hk-button:focus-visible {
+    outline: 2px solid var(--emphasis);
+    outline-offset: 1px;
+  }
+  .hk-answer:disabled,
+  .hk-button:disabled {
+    color: var(--muted-foreground);
+    cursor: default;
+  }
+
+  .hk-empty {
+    padding: 2rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    text-align: center;
+    color: var(--muted-foreground);
+  }
+
+  /* Report: sections numbered in order, every one full width. */
+  :root[data-style="report"] .hk-page {
+    counter-reset: hk-section;
+  }
+  :root[data-style="report"] .hk-section {
+    counter-increment: hk-section;
+  }
+  :root[data-style="report"] .hk-section-head::before {
+    content: counter(hk-section, decimal-leading-zero);
+    display: block;
+    margin-bottom: 0.625rem;
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    letter-spacing: 0.08em;
+    color: var(--emphasis);
+  }
+  :root[data-style="report"] .hk-section-body {
+    margin-top: 0.75rem;
+  }
+  /* Monitor and records are kept open and scanned: a compact top, so the first screen
+     shows the panels, not just the headline. Compact by spacing; text stays readable. */
+  :root:is([data-style="monitor"], [data-style="records"]) .hk-page {
+    padding-top: clamp(1.25rem, 0.75rem + 1.5vw, 2rem);
+  }
+  :root:is([data-style="monitor"], [data-style="records"]) .hk-headline {
+    gap: 1rem 2rem;
+    padding-bottom: 1.25rem;
+  }
+  :root:is([data-style="monitor"], [data-style="records"]) .hk-title {
+    margin-top: 0.5rem;
+    max-width: none;
+  }
+  /* A long headline keeps the style's size here: the steps for long sentences are for
+     the large headlines of brief, report and decision. */
+  :root:is([data-style="monitor"], [data-style="records"]) .hk-headline[data-length] .hk-title {
+    font-size: var(--headline-size);
+    line-height: 1.15;
+  }
+  :root:is([data-style="monitor"], [data-style="records"]) .hk-lead {
+    margin-top: 0.625rem;
+    max-width: 60rem;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+  :root[data-style="monitor"] .hk-stat {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+
+  /* Status: a dot and a word. */
+  .hk-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    white-space: nowrap;
+  }
+  .hk-status::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--muted-foreground);
+  }
+  .hk-status[data-tone="positive"]::before {
+    background: var(--positive);
+  }
+  .hk-status[data-tone="warning"]::before {
+    background: var(--warning);
+  }
+  .hk-status[data-tone="negative"]::before {
+    background: var(--negative);
+  }
+
+  /* Note: a quiet callout. */
+  .hk-note {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    border-left: 2px solid var(--border);
+    background: var(--muted);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    max-width: 48rem;
+  }
+  .hk-note[data-tone="warning"] {
+    border-left-color: var(--warning);
+  }
+  .hk-note-title {
+    font-weight: 560;
+  }
+  .hk-note-body {
+    color: var(--muted-foreground);
+  }
+  .hk-note-title + .hk-note-body {
+    margin-top: 0.25rem;
+  }
+
+  /* Split: the list and a panel that stays in view beside it. */
+  .hk-split {
+    display: grid;
+    gap: 2rem 2.5rem;
+    margin-top: var(--section-gap);
+  }
+  .hk-headline + .hk-split,
+  .hk-stats + .hk-split {
+    margin-top: calc(var(--section-gap) * 0.8);
+  }
+  .hk-section .hk-split {
+    margin-top: 0;
+  }
+  @media (min-width: 60rem) {
+    /* The panel gives way before the list does: in a narrow frame (the chat open beside
+       the page) it takes 30%, down to 17rem, so a table keeps its columns. */
+    .hk-split {
+      grid-template-columns: minmax(0, 1fr) clamp(17rem, 30%, 24rem);
+      align-items: start;
+    }
+    .hk-split[data-side="left"] {
+      grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    }
+    /* A panel taller than the frame scrolls on its own, so its last line (an answer
+       button, say) can be reached beside the selected row, not only at the list's end. */
+    .hk-split-aside {
+      position: sticky;
+      top: 1.5rem;
+      max-height: calc(100dvh - 3rem);
+      overflow-y: auto;
+    }
+    .hk-split[data-side="left"] > .hk-split-aside {
+      order: -1;
+    }
+  }
+  @media (min-width: 60rem) and (max-width: 79.99rem) {
+    .hk-split {
+      column-gap: 1.5rem;
+    }
+  }
+  .hk-split-main {
+    min-width: 0;
+  }
+
+  /* Detail: one item in full. */
+  .hk-detail {
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+  }
+  .hk-detail-empty {
+    color: var(--muted-foreground);
+    border-style: dashed;
+    background: transparent;
+  }
+  .hk-detail-title {
+    font-size: 1.25rem;
+    font-weight: 560;
+    line-height: 1.3;
+    letter-spacing: -0.018em;
+  }
+  .hk-detail-subtitle {
+    margin-top: 0.25rem;
+    color: var(--muted-foreground);
+  }
+  .hk-fields {
+    display: grid;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+  }
+  .hk-fields > div {
+    display: grid;
+    grid-template-columns: minmax(7rem, 40%) minmax(0, 1fr);
+    gap: 1rem;
+  }
+  .hk-fields dt {
+    color: var(--muted-foreground);
+  }
+  .hk-fields dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    /* A long value, such as a link's address, wraps inside the card. */
+    overflow-wrap: anywhere;
+  }
+  .hk-detail-body {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+    color: var(--muted-foreground);
+  }
+  .hk-detail-back {
+    display: none;
+  }
+  @media (max-width: 59.99rem) {
+    .hk-split .hk-detail-back {
+      display: inline-block;
+      margin-top: 1.25rem;
+      color: var(--emphasis);
+      font: inherit;
+      font-size: 0.9375rem;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+
+  /* DataTable and Compare. */
+  .hk-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+  .hk-input,
+  .hk-select {
+    height: 2.5rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--input);
+    border-radius: calc(var(--radius) - 2px);
+    background: var(--card);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.9375rem;
+  }
+  .hk-input {
+    flex: 1 1 14rem;
+    max-width: 22rem;
+  }
+  .hk-input:focus-visible,
+  .hk-select:focus-visible {
+    outline: 2px solid var(--emphasis);
+    outline-offset: 1px;
+  }
+  .hk-count {
+    margin-left: auto;
+    color: var(--muted-foreground);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-table-wrap {
+    overflow-x: auto;
+  }
+  .hk-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-table caption {
+    caption-side: bottom;
+    text-align: left;
+  }
+  .hk-table th,
+  .hk-table td {
+    padding: 0.75rem 1rem 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  .hk-table th:last-child,
+  .hk-table td:last-child {
+    padding-right: 0;
+  }
+  .hk-table [data-align="right"] {
+    text-align: right;
+  }
+  .hk-table thead th {
+    padding-top: 0;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+  }
+  .hk-table thead button {
+    display: inline-flex;
+    gap: 0.25rem;
+    color: inherit;
+    font: inherit;
+  }
+  .hk-table thead button:hover {
+    color: var(--foreground);
+  }
+  .hk-table thead [data-align="right"] button {
+    flex-direction: row-reverse;
+  }
+  .hk-sort {
+    display: inline-block;
+    min-width: 0.75rem;
+    color: var(--emphasis);
+  }
+  /* A table too wide for its box (DataTable measures it): one block per row, its first
+     column as the title and the rest as labelled values beneath, side by side. */
+  .hk-table[data-stacked] {
+    display: flex;
+    flex-direction: column;
+  }
+  .hk-table[data-stacked] caption {
+    order: 1;
+  }
+  .hk-table[data-stacked] thead {
+    display: none;
+  }
+  .hk-table[data-stacked] tbody {
+    display: block;
+    border-top: 1px solid var(--border);
+  }
+  .hk-table[data-stacked] tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    padding: 0.875rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .hk-table[data-stacked] td {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .hk-table[data-stacked] td:first-child {
+    flex: 1 0 100%;
+    font-weight: 560;
+  }
+  .hk-cell-label {
+    font-size: 0.8125rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  .hk-table tr[data-selectable] {
+    cursor: pointer;
+  }
+  .hk-table tr[data-selectable]:hover td {
+    background: var(--muted);
+  }
+  .hk-table tr[data-selectable]:focus-visible {
+    outline: 2px solid var(--emphasis);
+    outline-offset: -2px;
+  }
+  .hk-table tr[data-selectable][aria-selected="true"] td {
+    background: color-mix(in oklab, var(--emphasis) 9%, transparent);
+  }
+  .hk-table tr[data-selectable][aria-selected="true"] td:first-child {
+    box-shadow: inset 2px 0 0 var(--emphasis);
+    padding-left: 0.75rem;
+  }
+  .hk-table[data-stacked] tr[data-selectable]:hover td,
+  .hk-table[data-stacked] tr[data-selectable][aria-selected="true"] td {
+    background: none;
+  }
+  .hk-table[data-stacked] tr[data-selectable][aria-selected="true"] {
+    padding-left: 0.75rem;
+    background: color-mix(in oklab, var(--emphasis) 9%, transparent);
+    box-shadow: inset 2px 0 0 var(--emphasis);
+  }
+  .hk-table[data-stacked] tr[data-selectable][aria-selected="true"] td:first-child {
+    padding-left: 0;
+    box-shadow: none;
+  }
+
+  /* Compare too wide for its box: each option in turn, its values listed. */
+  .hk-compare-option {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .hk-compare-option:first-child {
+    border-top: 1px solid var(--border);
+  }
+  .hk-compare-option[data-recommended] {
+    padding-inline: 0.875rem;
+    background: color-mix(in oklab, var(--emphasis) 6%, transparent);
+  }
+  .hk-compare-name {
+    font-size: 1.0625rem;
+    font-weight: 560;
+  }
+  .hk-compare-option .hk-fields {
+    margin-top: 0.75rem;
+    gap: 0.5rem;
+  }
+  .hk-compare-option dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .hk-compare-option dd[data-best] {
+    font-weight: 600;
+  }
+  .hk-compare-option dd[data-best]::after {
+    content: "";
+    display: inline-block;
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-left: 0.5rem;
+    border-radius: 999px;
+    background: var(--emphasis);
+    vertical-align: middle;
+  }
+
+  .hk-compare th[scope="row"] {
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+  .hk-compare thead th {
+    color: var(--foreground);
+    font-weight: 560;
+    font-size: 1.0625rem;
+  }
+  .hk-compare [data-recommended] {
+    background: color-mix(in oklab, var(--emphasis) 6%, transparent);
+    padding-left: 1rem;
+  }
+  .hk-compare td[data-best] {
+    font-weight: 600;
+  }
+  .hk-compare td[data-best]::after {
+    content: "";
+    display: inline-block;
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-left: 0.5rem;
+    border-radius: 999px;
+    background: var(--emphasis);
+    vertical-align: middle;
+  }
+  .hk-recommended {
+    display: block;
+    margin-top: 0.25rem;
+    color: var(--emphasis);
+  }
+  .hk-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* A section's header: its title, and a quiet note on the right. */
+  .hk-section-titlebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+  }
+  .hk-section-meta {
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+
+  /* Stats: lead sets the first figure large; it wraps rather than shrinks. */
+  .hk-stats[data-lead] > .hk-stat:first-child .hk-stat-value {
+    font-size: clamp(2.25rem, 1.6rem + 2vw, 3.25rem);
+    letter-spacing: -0.04em;
+    overflow-wrap: anywhere;
+  }
+  :root[data-style="monitor"] .hk-stats[data-lead] > .hk-stat:first-child .hk-stat-value {
+    font-size: clamp(2rem, 1.6rem + 1vw, 2.5rem);
+  }
+
+  /* Trend: a one-line takeaway under the chart. */
+  .hk-trend-note {
+    margin-top: 1rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: calc(var(--radius) - 2px);
+    background: color-mix(in oklab, var(--emphasis) 7%, transparent);
+    font-size: 0.9375rem;
+  }
+
+  /* Grid: the defaults, before the panel styles adjust them. */
+  .hk-grid {
+    display: grid;
+    gap: var(--panel-gap, 2.5rem);
+    margin-top: var(--section-gap);
+  }
+  .hk-headline + .hk-grid,
+  .hk-stats + .hk-grid {
+    margin-top: calc(var(--section-gap) * 0.8);
+  }
+  /* Report and monitor: each section is a panel, with a quiet title. */
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section {
+    --hk-surface: var(--card);
+    position: relative;
+    isolation: isolate;
+    gap: 1rem;
+    margin-top: var(--panel-gap);
+    padding: 1.5rem;
+    border: 0;
+  }
+  /* The hub's cut, top-left and bottom-right, with the hairline following it: the edge is
+     a cut shape behind a face cut 1px inside it, as the hub draws its own frames. */
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section::before,
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    clip-path: polygon(
+      var(--c) 0,
+      100% 0,
+      100% calc(100% - var(--c)),
+      calc(100% - var(--c)) 100%,
+      0 100%,
+      0 var(--c)
+    );
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section::before {
+    --c: 12px;
+    inset: 0;
+    background: var(--border);
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section::after {
+    --c: 11.4px;
+    inset: 1px;
+    background: var(--card);
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section + .hk-section,
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-grid + .hk-section,
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section + .hk-grid,
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-grid + .hk-grid {
+    margin-top: var(--panel-gap);
+    padding-top: 1.5rem;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section + .hk-grid,
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-grid + .hk-grid {
+    padding-top: 0;
+  }
+  :root:is([data-style="report"], [data-style="monitor"])
+    :is(.hk-headline, .hk-stats)
+    + .hk-section,
+  :root:is([data-style="report"], [data-style="monitor"]) :is(.hk-headline, .hk-stats) + .hk-grid {
+    margin-top: 1.5rem;
+  }
+  @media (max-width: 40rem) {
+    :root:is([data-style="report"], [data-style="monitor"]) .hk-section,
+    :root:is([data-style="report"], [data-style="monitor"]) .hk-section + .hk-section,
+    :root:is([data-style="report"], [data-style="monitor"]) .hk-grid + .hk-section {
+      padding: 1.125rem 1rem;
+    }
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section-lead {
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-section-body {
+    margin-top: 0;
+  }
+  /* Findings inside a panel are a list, not headlines. */
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-finding {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    padding: 1rem 0;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-finding:first-child {
+    padding-top: 0;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-finding-title {
+    font-size: 1.0625rem;
+    font-weight: 560;
+  }
+  :root:is([data-style="report"], [data-style="monitor"]) .hk-finding-why {
+    margin-top: 0.25rem;
+    font-size: 0.9375rem;
+  }
+
+  /* Grid: sections side by side. The grid owns the spacing between them. */
+  :root[data-style] .hk-grid > .hk-section {
+    margin-top: 0;
+  }
+  :root[data-style] .hk-grid > .hk-section:not(.hk-full) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :root:not([data-style="report"], [data-style="monitor"]) .hk-grid > .hk-section + .hk-section {
+    border-top: 0;
+    padding-top: 0;
+  }
+  :root:not([data-style="report"], [data-style="monitor"])
+    :is(.hk-grid + .hk-section, .hk-section + .hk-grid, .hk-grid + .hk-grid) {
+    border-top: 1px solid var(--border);
+    padding-top: var(--section-gap);
+  }
+  @media (min-width: 60rem) {
+    .hk-grid[data-columns="2"] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .hk-grid[data-columns="3"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .hk-grid[data-columns="2:1"] {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+    .hk-grid[data-columns="1:2"] {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+  }
+
+  /* Schedule: lanes of time windows. In a narrow box each lane's name sits above its
+     track, so the whole window shows at once. */
+  .hk-schedule {
+    container: hk-schedule / inline-size;
+  }
+  .hk-schedule-scroll {
+    overflow-x: auto;
+  }
+  .hk-schedule-grid {
+    --hk-row: 2.25rem;
+    display: grid;
+    grid-template-columns: minmax(8rem, 11rem) minmax(0, 1fr);
+    min-width: 40rem;
+  }
+  .hk-schedule-axis {
+    position: relative;
+    height: 1.75rem;
+    font-family: var(--mono-font);
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .hk-schedule-axis > span {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .hk-schedule-axis > span:first-child {
+    transform: none;
+  }
+  .hk-schedule-now-label {
+    color: var(--emphasis);
+    background: var(--hk-surface, var(--background));
+    padding: 0 0.25rem;
+  }
+  .hk-schedule-lane {
+    display: contents;
+  }
+  .hk-schedule-label {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.5rem 1rem 0.5rem 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.9375rem;
+  }
+  .hk-schedule-label small {
+    font-size: 0.8125rem;
+    color: var(--muted-foreground);
+  }
+  .hk-schedule-track {
+    position: relative;
+    min-height: calc(var(--hk-rows, 1) * var(--hk-row) + 0.5rem);
+    border-top: 1px solid var(--border);
+  }
+  .hk-schedule-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px solid var(--chart-grid);
+  }
+  .hk-schedule-now {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 2px solid var(--emphasis);
+  }
+  .hk-schedule-item {
+    position: absolute;
+    height: calc(var(--hk-row) - 0.5rem);
+    display: flex;
+    align-items: center;
+    padding: 0 0.5rem;
+    overflow: hidden;
+    border-radius: 4px;
+    border-left: 2px solid var(--muted-foreground);
+    background: var(--muted);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .hk-schedule-item[data-tone="emphasis"] {
+    border-left-color: var(--emphasis);
+    background: color-mix(in oklab, var(--emphasis) 14%, var(--hk-surface, var(--background)));
+  }
+  .hk-schedule-item[data-tone="warning"] {
+    border-left-color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 16%, var(--hk-surface, var(--background)));
+  }
+  .hk-schedule-item[data-tone="negative"] {
+    border-left-color: var(--negative);
+    background: color-mix(in oklab, var(--negative) 14%, var(--hk-surface, var(--background)));
+  }
+  .hk-schedule-item[data-tone="positive"] {
+    border-left-color: var(--positive);
+    background: color-mix(in oklab, var(--positive) 14%, var(--hk-surface, var(--background)));
+  }
+  /* Below the wide grid's own minimum (40rem), so it never needs to scroll. */
+  @container hk-schedule (width < 40rem) {
+    .hk-schedule-grid {
+      grid-template-columns: minmax(0, 1fr);
+      min-width: 0;
+    }
+    .hk-schedule-corner {
+      display: none;
+    }
+    .hk-schedule-label {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: flex-start;
+      gap: 0 0.5rem;
+      padding: 0.625rem 0 0.25rem;
+    }
+    .hk-schedule-track {
+      border-top: 0;
+    }
+    /* Every other time, so the labels never run into each other. */
+    .hk-schedule-axis > span:nth-child(even):not(.hk-schedule-now-label) {
+      display: none;
+    }
+  }
+
+  /* The brand's cut: two corners, top-left and bottom-right, as on the hub's frames and
+     the logo's square. --c is its size. */
+  .hk-meter-segment,
+  .hk-meter-track::before,
+  .hk-meter-fill,
+  .hk-breakdown-bar,
+  .hk-breakdown-legend i {
+    --c: 4px;
+    clip-path: polygon(
+      var(--c) 0,
+      100% 0,
+      100% calc(100% - var(--c)),
+      calc(100% - var(--c)) 100%,
+      0 100%,
+      0 var(--c)
+    );
+  }
+
+  /* Sparkline: recent values as a small line; the last one gets a dot. */
+  .hk-spark {
+    position: relative;
+    display: block;
+    height: 2rem;
+    margin-top: 0.625rem;
+  }
+  .hk-spark svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .hk-spark-line {
+    fill: none;
+    stroke: var(--chart-1);
+    stroke-width: 2px;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .hk-spark-dot {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--chart-1);
+    box-shadow: 0 0 0 2px var(--hk-surface, var(--background));
+    translate: -50% -50%;
+  }
+  .hk-number-spark {
+    max-width: 16rem;
+    margin-top: 1rem;
+  }
+  .hk-table .hk-spark {
+    display: inline-block;
+    width: 6rem;
+    height: 1.5rem;
+    margin: 0;
+    vertical-align: middle;
+  }
+
+  /* Meter: value of max, as segments or as one bar. */
+  .hk-meter {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .hk-meter + .hk-meter {
+    margin-top: 1.25rem;
+  }
+  .hk-meter-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+  }
+  .hk-meter-label {
+    font-weight: 500;
+  }
+  .hk-meter-value {
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-meter-bar {
+    --hk-fill: var(--chart-1);
+    display: flex;
+    gap: 4px;
+    height: 0.75rem;
+  }
+  .hk-meter[data-tone="positive"] .hk-meter-bar {
+    --hk-fill: var(--positive);
+  }
+  .hk-meter[data-tone="negative"] .hk-meter-bar {
+    --hk-fill: var(--negative);
+  }
+  .hk-meter[data-tone="warning"] .hk-meter-bar {
+    --hk-fill: var(--warning);
+  }
+  .hk-meter[data-tone="neutral"] .hk-meter-bar {
+    --hk-fill: var(--muted-foreground);
+  }
+  .hk-meter-segment {
+    flex: 1;
+    background: var(--chart-muted);
+  }
+  .hk-meter-segment[data-on] {
+    background: var(--hk-fill);
+  }
+  .hk-meter-track {
+    position: relative;
+    flex: 1;
+  }
+  .hk-meter-track::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--chart-muted);
+  }
+  .hk-meter-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--hk-fill);
+  }
+  .hk-meter-target {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--foreground);
+  }
+  .hk-meter-detail {
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+
+  /* Breakdown: parts of a whole as one bar, and a legend line for each part. */
+  .hk-breakdown-total {
+    margin-bottom: 0.625rem;
+    font-weight: 500;
+  }
+  .hk-breakdown-bar {
+    display: flex;
+    gap: 2px;
+    height: 0.75rem;
+  }
+  .hk-breakdown-bar > span {
+    flex-basis: 0;
+    min-width: 3px;
+  }
+  .hk-breakdown-legend {
+    display: grid;
+    gap: 0.625rem;
+    margin-top: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .hk-breakdown-legend li {
+    display: grid;
+    grid-template-columns: 0.75rem minmax(0, 1fr) auto 3rem;
+    align-items: baseline;
+    gap: 0.75rem;
+  }
+  .hk-breakdown-legend i {
+    --c: 3px;
+    width: 0.75rem;
+    height: 0.75rem;
+    align-self: center;
+  }
+  .hk-breakdown-label small {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+  .hk-breakdown-value {
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-breakdown-share {
+    text-align: right;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Trend: one line or area ends in a dot, with its last value beside it. One series of
+     bars draws the bars before now lighter, in the page's colour, and now in full. */
+  .hk-trend {
+    --hk-bar-past: color-mix(in oklab, var(--chart-1) 40%, var(--hk-surface, var(--background)));
+  }
+  .hk-trend-legend {
+    color: var(--muted-foreground);
+  }
+  .hk-trend-dot {
+    fill: var(--chart-1);
+    stroke: var(--hk-surface, var(--background));
+    stroke-width: 2px;
+  }
+  .hk-trend-end {
+    fill: var(--foreground);
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A figure that just changed washes once, as new data reaches an open page. */
+  @keyframes hk-fresh {
+    from {
+      background-color: color-mix(in oklab, var(--emphasis) 22%, transparent);
+    }
+    to {
+      background-color: transparent;
+    }
+  }
+  .hk-fresh {
+    border-radius: 4px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hk-fresh[data-fresh] {
+      animation: hk-fresh 1.2s cubic-bezier(0.2, 0.85, 0.2, 1);
+    }
+  }
+
+  /* Read by a screen reader, not shown. */
+  .hk-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* WorldMap: countries, places and routes. */
+  .hk-map-canvas {
+    width: 100%;
+  }
+  .hk-map svg {
+    display: block;
+  }
+  .hk-map-country {
+    stroke: var(--hk-surface, var(--background));
+    stroke-width: 0.6;
+  }
+  .hk-map-country[data-marked] {
+    stroke: var(--emphasis);
+    stroke-width: 1;
+  }
+  .hk-map-route {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+  .hk-map-pin circle {
+    stroke: var(--hk-surface, var(--background));
+    stroke-width: 1.5;
+  }
+  .hk-map-pin text {
+    font-family: var(--body-font);
+    font-size: 13px;
+    fill: var(--foreground);
+    paint-order: stroke;
+    stroke: var(--hk-surface, var(--background));
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
+  .hk-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
+  .hk-map-scale {
+    display: inline-flex;
+  }
+  .hk-map-scale i {
+    width: 1.5rem;
+    height: 0.625rem;
+  }
+  .hk-map-unmatched {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--muted-foreground);
+  }
+}
+
+/* Chart text is as readable as the rest: 13px, over the 12px theme.css sets. Outside any
+   layer, like theme.css's own chart rules. */
+:root[data-style] .recharts-cartesian-axis-tick-value,
+:root[data-style] .recharts-label,
+:root[data-style] .recharts-legend-item-text,
+:root[data-style] .recharts-default-tooltip {
+  font-size: 13px;
+}

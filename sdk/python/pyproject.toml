@@ -1,0 +1,31 @@
+[project]
+name = "hitokoma"
+version = "0.1.0"
+description = "Send data from your agent's runs to its Hitokoma pages, and answer their owner."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.28"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+# Like npm's min-release-age in this repository: only versions published at least a
+# week ago when resolving. `uv sync` installs exactly what uv.lock says.
+exclude-newer = "7 days"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

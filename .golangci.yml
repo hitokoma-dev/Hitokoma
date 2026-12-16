@@ -1,0 +1,15 @@
+version: "2"
+
+linters:
+  # The standard set (errcheck, govet, ineffassign, staticcheck, unused) plus a few that
+  # catch real bugs in HTTP servers.
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - noctx
+    - misspell
+
+formatters:
+  enable:
+    - gofmt

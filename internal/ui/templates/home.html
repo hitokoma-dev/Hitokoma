@@ -1,0 +1,87 @@
+{{define "home"}}{{template "head" .}}
+<body>
+<header class="hub-header">{{template "header-row" .}}</header>
+<main class="home">
+{{if .Pages}}
+  <div class="home-top">
+    <div class="home-title">
+      <p class="mono small quiet">{{len .Pages}} {{if eq (len .Pages) 1}}page{{else}}pages{{end}}{{if .Shared}} · {{.Shared}} shared by link{{end}}</p>
+      <h1 class="title">Your pages<span class="dot" aria-hidden="true"></span></h1>
+    </div>
+    <label class="find">
+      <span class="mono small quiet">Find a page</span>
+      <input id="find" type="search" class="field" placeholder="Title, name or agent" autocomplete="off">
+    </label>
+  </div>
+  <p id="no-match" class="quiet" hidden>No page matches.</p>
+  <ul class="cards" id="cards">
+  {{range .Pages}}
+    <li data-find="{{.Find}}">
+      <a class="frame" href="/p/{{.Name}}">
+        <span class="bracket bracket-tl" aria-hidden="true"></span>
+        <span class="bracket bracket-br" aria-hidden="true"></span>
+        <span class="frame-edge">
+          <span class="frame-face {{if .Sample}}is-sample{{else}}is-live{{end}}">
+            <span class="card-top">
+              <span class="card-agent">{{.Agent}}</span>
+              <span class="card-state"><span class="square" aria-hidden="true"></span>{{if .Shared}}shared{{end}}</span>
+            </span>
+            <span class="card-title">{{.Title}}</span>
+            <span class="card-name">{{.Name}}</span>
+            {{if .Headline}}<span class="card-headline">{{.Headline}}</span>{{end}}
+            <span class="card-foot">
+              {{if eq .State "failed"}}<span class="chip chip-warn">last run failed {{template "ago" .At}}</span>
+              {{else if eq .State "partial"}}<span class="chip chip-warn">partial data from {{template "ago" .At}}</span>
+              {{else if eq .State "data"}}<span>data from {{template "ago" .At}}</span>
+              {{else}}<span>showing its sample</span>{{end}}
+              {{if .Late}}<span class="chip chip-warn">late: due {{template "ago" .Due}}</span>{{end}}
+              {{if .Waiting}}<span class="chip">{{.Waiting}} {{if eq .Waiting 1}}message waits{{else}}messages wait{{end}} for an answer</span>{{end}}
+            </span>
+          </span>
+        </span>
+      </a>
+    </li>
+  {{end}}
+  </ul>
+{{else}}
+  <div class="first">
+    <h1>No pages yet<span class="dot" aria-hidden="true"></span></h1>
+    <p class="quiet">A page appears here when an assistant or an agent's code makes one.</p>
+    <ol class="steps">
+      <li>
+        {{if .Setup}}<strong>Connect an assistant.</strong> If you haven't yet, run this on the hub's machine. It finds the ones you have and asks first:
+        <code class="code cut">{{.Setup}}</code>
+        {{else}}<strong>Connect an assistant</strong>, on the hub's machine. With Claude Code:
+        <code class="code cut">claude mcp add -s user hitokoma -- {{.MCP}}</code>
+        With Codex:
+        <code class="code cut">codex mcp add hitokoma -- {{.MCP}}</code>
+        {{end}}<p class="small quiet">There's no key to paste: the command finds the hub and its key by itself. {{if .ThisMachineOnly}}This hub's address is on this machine only. For an assistant on another machine, put the hub behind an https address (a tunnel or a proxy) and start it with <span class="mono">-public-url</span>.{{else if .SignIn}}An assistant in the cloud, such as Claude.ai or ChatGPT, connects with <span class="mono">{{.PublicURL}}/mcp</span> alone: add it as a custom connector with sign-in (OAuth), and press Allow when this hub asks. Other assistants send the hub's key.{{else}}From another machine, the assistant uses <span class="mono">{{.PublicURL}}/mcp</span> with the hub's key.{{end}}</p>
+      </li>
+      <li><strong>Ask it for a page.</strong> For example: “Make a Hitokoma page of our open incidents.”</li>
+      <li><strong>Open the link it gives you.</strong> The page shows a sample until the agent sends data.</li>
+    </ol>
+  </div>
+{{end}}
+{{if .Apps}}
+  <section class="apps" aria-labelledby="apps-title">
+    <h2 id="apps-title">Connected apps</h2>
+    <p class="small quiet">Assistants you allowed to sign in to this hub. Each can read every page's data and what you keep on pages, make and change pages, and read and answer your messages. Revoke one and its next request is refused.</p>
+    <ul class="app-list" id="apps">
+    {{range .Apps}}
+      <li class="app" data-id="{{.ID}}">
+        <span class="app-about">
+          <span class="app-name">{{.Name}}</span>
+          <span class="mono small quiet">signs in through {{.Host}} · allowed {{template "ago" .Allowed}}{{if not .Renewed.IsZero}} · renewed {{template "ago" .Renewed}}{{end}}</span>
+        </span>
+        <button class="key key-danger" type="button" data-revoke>Revoke</button>
+      </li>
+    {{end}}
+    </ul>
+  </section>
+{{end}}
+  <p class="status">Hitokoma {{.Version}}</p>
+</main>
+<script type="module" src="{{static "js/home.js"}}"></script>
+</body>
+</html>
+{{end}}

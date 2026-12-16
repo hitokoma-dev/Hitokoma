@@ -1,0 +1,39 @@
+{{/* The Allow screen an assistant's sign-in opens (internal/server/oauth.go): who wants
+     to connect and what it could do, then Allow or Deny. After Allow, authorize.js takes
+     the owner back to the app; after Deny there's only a link, so an app anyone could
+     register can't send the owner somewhere on its own. */}}
+{{define "authorize"}}{{template "head" .}}
+<body>
+<main class="notice">
+  {{template "logo" .}}
+  {{if .SignedOut}}
+  <h1>Sign in to allow {{.Name}} ({{.Host}})</h1>
+  <p class="quiet">Run this on the machine where the hub runs, open the link it prints in this browser, then come back and reload this page:</p>
+  <code class="code cut">hitokoma login</code>
+  <p class="small quiet">In a container: docker exec &lt;container&gt; /hitokoma login</p>
+  {{else if .Allowed}}
+  <h1>{{.Name}} is connected</h1>
+  <p class="quiet">Taking you back to {{.Host}}.</p>
+  <p class="actions"><a class="key key-main" id="continue" data-auto href="{{.Link}}" rel="noreferrer">Continue to {{.Host}}</a></p>
+  {{else if .Problem}}
+  <h1>{{.Problem}}</h1>
+  <p class="quiet">{{.Fix}} Remove the connector from {{.Name}} and add it again; to tell it why, go back:</p>
+  <p class="actions"><a class="key" href="{{.Link}}" rel="noreferrer">Return to {{.Host}}</a></p>
+  {{else if .Denied}}
+  <h1>{{.Name}} wasn't allowed</h1>
+  <p class="quiet">It has no access to this hub. To tell it so, go back:</p>
+  <p class="actions"><a class="key" href="{{.Link}}" rel="noreferrer">Return to {{.Host}}</a></p>
+  {{else}}
+  <h1>Allow {{.Name}} ({{.Host}}) to use this hub?</h1>
+  <p class="quiet">It will be able to read every page's data and what you keep on pages, make and change pages, and read and answer your messages. You can revoke its access at any time, under Connected apps on your pages.</p>
+  <form method="post" action="/oauth/authorize" class="actions">
+    <input type="hidden" name="request" value="{{.Request}}">
+    <button class="key key-main" name="decision" value="allow">Allow</button>
+    <button class="key" name="decision" value="deny">Deny</button>
+  </form>
+  {{end}}
+</main>
+<script type="module" src="{{static "js/authorize.js"}}"></script>
+</body>
+</html>
+{{end}}

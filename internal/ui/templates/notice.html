@@ -1,0 +1,14 @@
+{{/* A whole-screen message: signed out, not found, reached by the wrong name. */}}
+{{define "notice"}}{{template "head" .}}
+<body>
+<main class="notice">
+  {{template "logo" .}}
+  <h1>{{.Heading}}</h1>
+  {{range .Lines}}<p class="quiet">{{.}}</p>{{end}}
+  {{if .Code}}<code class="code cut">{{.Code}}</code>{{end}}
+  {{range .After}}<p class="small quiet">{{.}}</p>{{end}}
+  {{if .Home}}<p class="actions"><a class="key" href="/">Your pages</a></p>{{end}}
+</main>
+</body>
+</html>
+{{end}}

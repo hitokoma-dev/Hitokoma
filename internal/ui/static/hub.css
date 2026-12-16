@@ -1,0 +1,1127 @@
+/* The hub's own screens, on a quiet paper ground: dark violet ink, pages as paper frames
+   held by the logo's two corner brackets, and keys with two corners cut at the brackets'
+   angle. Words are M PLUS Rounded 1c; anything a machine says is M PLUS 1 Code. Colour
+   marks state and the main action, nothing else. In dark mode the paper turns to violet
+   night, following the system setting as the sealed pages do. Every text colour passes
+   4.5:1 on the ground it sits on, light and dark (internal/ui/contrast_test.go). The
+   sealed pages keep their own look. */
+
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/m-plus-rounded-1c-400.woff2) format("woff2");
+}
+@font-face {
+  font-family: "M PLUS Rounded 1c";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/m-plus-rounded-1c-500.woff2) format("woff2");
+}
+@font-face {
+  font-family: "M PLUS 1 Code";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(fonts/m-plus-1-code-400.woff2) format("woff2");
+}
+@font-face {
+  font-family: "M PLUS 1 Code";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(fonts/m-plus-1-code-500.woff2) format("woff2");
+}
+
+:root {
+  --font-sans:
+    "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "M PLUS 1 Code", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  /* Each colour is light-dark(light, dark), and the system setting picks one. The dark
+     ones are the website's violet night: a near-black violet ground and lilac-white ink. */
+  color-scheme: light dark;
+  --color-ink: light-dark(#2a0f52, #ece8f4);
+  --color-ground: light-dark(#f7f5f1, #15111d);
+  /* Fields, cards, dialogs and the agent's chat bubbles: white on paper, raised in dark. */
+  --color-surface: light-dark(#ffffff, #1f1a2a);
+  /* Text on an ink fill (Delete for good, the owner's own messages). */
+  --color-on-ink: light-dark(#ffffff, #15111d);
+  --color-magenta: #c8237c;
+  --color-violet: light-dark(#6b36ff, #9a7bff);
+  /* Violet, 15% into the ground: the wash that fades from data that just arrived. */
+  --color-violet-wash: light-dark(#e2d8f3, #2f2450);
+  /* Paper greys with a little of the ink in them: panels, fields, lines, 3:1 borders,
+     quiet text. */
+  --color-paper-50: light-dark(#fdfcfa, #1a1524);
+  --color-paper-100: light-dark(#ece8ef, #2a2337);
+  --color-paper-200: light-dark(#dcd6e1, #332c42);
+  --color-paper-300: light-dark(#877b94, #7d7192);
+  --color-paper-500: light-dark(#574a69, #a59fb6);
+  --color-warn: light-dark(#ffd27a, #5a4210);
+  --color-error: light-dark(#9f0712, #ff8f86);
+  /* Text on magenta, in both. */
+  --color-white: #ffffff;
+  --color-hairline: light-dark(#c9c1d1, #3d3550);
+
+  --ease: cubic-bezier(0.2, 0.85, 0.2, 1);
+  /* The logo's bracket. */
+  --kagi: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='30 30 112 112'><path d='M63.12 30.88 A3 3 0 0 1 65.24 30 L133.2 30 A8.8 8.8 0 0 1 142 38.8 L142 61.2 A8.8 8.8 0 0 1 133.2 70 L84.91 70 A2 2 0 0 0 83.5 70.59 L70.59 83.5 A2 2 0 0 0 70 84.91 L70 133.2 A8.8 8.8 0 0 1 61.2 142 L38.8 142 A8.8 8.8 0 0 1 30 133.2 L30 65.24 A3 3 0 0 1 30.88 63.12 Z'/></svg>");
+}
+
+/* Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  background: var(--color-ground);
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  font: 400 1rem / 1.5 var(--font-sans);
+  color: var(--color-ink);
+  background: var(--color-ground);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis-weight: none;
+}
+h1,
+h2,
+p,
+ul,
+figure {
+  margin: 0;
+}
+h1,
+h2 {
+  font-weight: 400;
+}
+ul {
+  padding: 0;
+  list-style: none;
+}
+a {
+  color: inherit;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+img {
+  display: block;
+}
+[hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: hidden must win over every display rule below */
+  display: none !important;
+}
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 3px;
+}
+.mono {
+  font-family: var(--font-mono);
+}
+.quiet {
+  color: var(--color-paper-500);
+}
+/* Nothing a person needs is under 14 px. */
+.small {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.link {
+  font: 400 0.875rem / 1.45 var(--font-mono);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Shapes */
+
+/* Two corners cut at the brackets' angle, drawn by the background so a focus ring around
+   the element is never clipped. --k is the fill, --b a 1 px line that follows the cut: the
+   line's colour is cut on the border box, and the fill 0.41 px further in on the padding
+   box, which leaves 1 px on the diagonal too. */
+.cut,
+.key,
+.chip,
+.field {
+  --c: 8px;
+  --b: transparent;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, transparent 0 calc(var(--c) - 0.41px), var(--k) calc(var(--c) - 0.41px))
+    left / 51% 100% no-repeat padding-box,
+    linear-gradient(-45deg, transparent 0 calc(var(--c) - 0.41px), var(--k) calc(var(--c) - 0.41px))
+    right / 51% 100% no-repeat padding-box,
+    linear-gradient(135deg, transparent 0 var(--c), var(--b) var(--c)) left / 51% 100% no-repeat
+    border-box,
+    linear-gradient(-45deg, transparent 0 var(--c), var(--b) var(--c)) right / 51% 100% no-repeat
+    border-box;
+}
+
+/* Inputs and text boxes: the surface, with the 3:1 line, darkening while you type. */
+.field {
+  --k: var(--color-surface);
+  --b: var(--color-paper-300);
+}
+.field:focus {
+  --b: var(--color-ink);
+}
+.field::placeholder {
+  color: var(--color-paper-500);
+}
+
+/* Keys: one button style, and the main one. The brackets close on the key in focus. */
+.key {
+  --k: var(--color-paper-50);
+  --b: var(--color-paper-300);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: var(--color-ink);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.key:hover {
+  --k: var(--color-paper-100);
+}
+.key-main,
+.key-main:hover {
+  --k: var(--color-magenta);
+  --b: var(--color-magenta);
+  color: var(--color-white);
+}
+.key:disabled,
+.key[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+.key::before,
+.key::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: var(--color-ink);
+  mask: var(--kagi) center / contain no-repeat;
+  opacity: 0;
+  transition:
+    opacity 0.18s,
+    translate 0.3s var(--ease);
+  pointer-events: none;
+}
+.key::before {
+  left: -9px;
+  top: -9px;
+  translate: -6px -6px;
+}
+.key::after {
+  right: -9px;
+  bottom: -9px;
+  rotate: 180deg;
+  translate: 6px 6px;
+}
+.key:hover::before,
+.key:hover::after,
+.key:focus-visible::before,
+.key:focus-visible::after {
+  opacity: 1;
+  translate: 0 0;
+}
+.key:disabled::before,
+.key:disabled::after {
+  opacity: 0;
+}
+
+/* A small label in the cut shape: a sample, a run that failed. */
+.chip {
+  --c: 6px;
+  --k: var(--color-paper-100);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  font: 400 0.875rem / 1.3 var(--font-mono);
+  color: var(--color-ink);
+}
+.chip-warn {
+  --k: var(--color-warn);
+}
+/* A visitor's chip says what they do isn't kept; on a phone that part takes a line. */
+.chip-shared {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+/* A page as a frame: the face is cut, so its link keeps a full focus ring; the larger
+   brackets close on it under the pointer or focus. */
+.frame {
+  position: relative;
+  display: block;
+  height: 100%;
+  text-decoration: none;
+  animation: rise 0.5s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 80ms);
+}
+/* A hairline all round, following the cut corners, drawn by a cut box behind the paper
+   face. The page's state is the small square beside its words, as in the logo. */
+.frame-edge,
+.frame-face {
+  clip-path: polygon(
+    var(--c) 0,
+    100% 0,
+    100% calc(100% - var(--c)),
+    calc(100% - var(--c)) 100%,
+    0 100%,
+    0 var(--c)
+  );
+}
+.frame-edge {
+  --c: 12px;
+  display: block;
+  height: 100%;
+  padding: 1px;
+  background: var(--color-hairline);
+}
+.frame-face {
+  --c: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100%;
+  min-height: 13rem;
+  padding: 1.25rem 1.5rem;
+  background: var(--color-surface);
+}
+.frame .bracket {
+  position: absolute;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  background: var(--color-ink);
+  mask: var(--kagi) center / contain no-repeat;
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    translate 0.35s var(--ease);
+  pointer-events: none;
+}
+.frame .bracket-tl {
+  left: -16px;
+  top: -16px;
+  translate: -10px -10px;
+}
+.frame .bracket-br {
+  right: -16px;
+  bottom: -16px;
+  rotate: 180deg;
+  translate: 10px 10px;
+}
+.frame:hover .bracket,
+.frame:focus-visible .bracket {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* Brackets that always hold something: the sealed page. Small and quiet, so the page in
+   them is what the eye goes to. */
+.held {
+  position: relative;
+}
+.hold {
+  position: absolute;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  background: var(--color-paper-300);
+  mask: var(--kagi) center / contain no-repeat;
+  pointer-events: none;
+}
+.hold-tl {
+  left: -12px;
+  top: -12px;
+}
+.hold-br {
+  right: -12px;
+  bottom: -12px;
+  rotate: 180deg;
+}
+
+/* A page's state, as the logo's small square: violet while it shows its sample, magenta
+   once it has data. */
+.square {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--edge, var(--color-paper-300));
+}
+.is-sample {
+  --edge: var(--color-violet);
+}
+.is-live {
+  --edge: var(--color-magenta);
+}
+
+/* A waiting agent's square, and data that just arrived. */
+.live {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: breathe 3.2s ease-in-out infinite;
+}
+/* The words keep their colour, so they read as well on every frame of the fade. */
+.fresh {
+  border-radius: 2px;
+  animation: flash 1.4s var(--ease) 0.9s both;
+}
+
+/* The bar above every screen */
+
+.hub-header {
+  border-bottom: 1px solid var(--color-paper-200);
+}
+.hub-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4rem;
+  padding: 0 1rem;
+}
+.logo {
+  flex: none;
+  display: inline-block;
+}
+.logo picture {
+  display: block;
+}
+.logo img {
+  width: auto;
+  height: 1.75rem;
+}
+
+/* Home */
+
+.home {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2.5rem 1rem;
+  /* The frames' hidden brackets wait just outside them; on a phone that's past the edge. */
+  overflow-x: clip;
+}
+.home-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-bottom: 2.5rem;
+}
+.home-title {
+  display: grid;
+  gap: 0.75rem;
+}
+.title {
+  font-size: 3rem;
+  line-height: 1;
+}
+.dot {
+  display: inline-block;
+  width: 0.2em;
+  height: 0.2em;
+  margin-left: 0.25rem;
+  border-radius: 3px;
+  background: var(--color-magenta);
+}
+.find {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+}
+.find input {
+  height: 3rem;
+  padding: 0 1rem;
+  font: 400 1rem / 1.5 var(--font-mono);
+}
+.cards {
+  display: grid;
+  gap: 2.5rem 2rem;
+}
+.cards li:nth-child(2) .frame {
+  --i: 1;
+}
+.cards li:nth-child(3) .frame {
+  --i: 2;
+}
+.cards li:nth-child(4) .frame {
+  --i: 3;
+}
+.cards li:nth-child(5) .frame {
+  --i: 4;
+}
+.cards li:nth-child(n + 6) .frame {
+  --i: 5;
+}
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font: 400 0.875rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+}
+.card-agent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-state {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.card-title {
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+/* The name is the page's address, and tells apart two cards with the same title. */
+.card-name {
+  margin-top: -0.25rem;
+  font: 400 0.875rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+  overflow-wrap: anywhere;
+}
+.card-headline {
+  line-height: 1.375;
+  overflow-wrap: anywhere;
+}
+.card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-paper-200);
+  font: 400 0.875rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+}
+/* Connected apps: the assistants allowed to sign in, each with its Revoke. */
+.apps {
+  margin-top: 4rem;
+  max-width: 44rem;
+}
+.apps h2 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+.apps > p {
+  margin-top: 0.5rem;
+}
+.app-list {
+  margin-top: 1rem;
+}
+.app {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--color-paper-200);
+}
+.app-about {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+.app-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.app-said {
+  flex-basis: 100%;
+}
+.status {
+  margin-top: 4rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-paper-200);
+  font: 400 0.875rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+}
+
+/* The first screen, before any page exists, and whole-screen messages */
+
+.first {
+  max-width: 44rem;
+}
+.first h1 {
+  font-size: 2.25rem;
+  line-height: 1.15;
+}
+.first p,
+.notice p {
+  margin-top: 0.75rem;
+}
+.steps {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: 2rem;
+  padding: 0;
+  list-style: none; /* the counter below numbers the steps */
+  counter-reset: step;
+}
+.steps li {
+  counter-increment: step;
+}
+.steps li > strong {
+  font-weight: 500;
+}
+.steps li > strong::before {
+  content: counter(step) ". ";
+  font-family: var(--font-mono);
+  color: var(--color-paper-500);
+}
+.code {
+  --k: var(--color-paper-100);
+  display: block;
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font: 400 0.875rem / 1.5 var(--font-mono);
+  white-space: pre;
+}
+.notice {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 2rem;
+}
+.notice h1 {
+  margin-top: 2.5rem;
+  font-size: 1.875rem;
+  line-height: 1.25;
+}
+.notice .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+
+/* A page */
+
+.page-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-paper-200);
+}
+.bar h1 {
+  min-width: 0;
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* The facts: who made the page, when its data is from, what needs attention. Quiet, so
+   the keys beside them read as what you can do. */
+.bar-made,
+.freshness {
+  font: 400 0.9375rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+}
+.bar-made {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bar .chip {
+  font-size: 0.9375rem;
+}
+.bar-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  width: 100%;
+}
+.freshness {
+  display: contents;
+}
+.bar-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+/* What you can do here, as the hub's keys; asking the agent is the main one. Its key
+   carries the agent's name (up to 60 characters) and a count of new replies, so it may
+   wrap. */
+.bar-ask {
+  padding-block: 0.375rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+/* While the chat is open, Ask is held: paper inside the magenta line, and the brackets
+   closed on it. */
+.bar-ask[aria-expanded="true"] {
+  --k: var(--color-surface);
+  color: var(--color-ink);
+}
+.bar-ask[aria-expanded="true"]::before,
+.bar-ask[aria-expanded="true"]::after {
+  opacity: 1;
+  translate: 0 0;
+}
+/* What a phone keeps under "More": on a wider screen it's simply part of the bar. */
+.bar-toggle {
+  display: none;
+}
+.bar-more {
+  display: contents;
+}
+@media (max-width: 639px) {
+  .bar-toggle {
+    display: inline-flex;
+  }
+  .bar-more {
+    display: none;
+    width: 100%;
+  }
+  .bar-more.is-open {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+  }
+}
+/* The agent's note on a run: one line until it's asked for. */
+.note {
+  max-width: 40ch;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note[aria-expanded="true"] {
+  max-width: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The hub's dialogs: over the page, outside its frame. */
+.dialog {
+  --c: 12px;
+  --k: var(--color-surface);
+  width: calc(100% - 2rem);
+  max-width: 28rem;
+  margin: auto;
+  padding: 1.5rem;
+  color: var(--color-ink);
+}
+.dialog::backdrop {
+  background: light-dark(rgb(42 15 82 / 0.4), rgb(0 0 0 / 0.6));
+}
+.dialog h2 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.dialog-about,
+.dialog-note {
+  margin-top: 0.5rem;
+  font-size: 0.9375rem;
+  color: var(--color-paper-500);
+}
+.dialog-site {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.dialog-note {
+  font-size: 0.875rem;
+}
+.dialog-quote {
+  --k: var(--color-paper-100);
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  font: 400 0.875rem / 1.5 var(--font-mono);
+  word-break: break-all;
+}
+.dialog-error {
+  margin-top: 0.75rem;
+  color: var(--color-error);
+}
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+/* A share link and its Copy key, side by side; the link scrolls inside its field. */
+.share-link {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.share-link .field {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  font: 400 0.875rem / 1.5 var(--font-mono);
+  color: var(--color-ink);
+}
+.dialog-said:empty {
+  display: none;
+}
+.dialog-said {
+  color: var(--color-ink);
+}
+/* What can't be undone stands apart: dark, never the main action's magenta. */
+.key-danger,
+.key-danger:hover {
+  --k: var(--color-ink);
+  --b: var(--color-ink);
+  color: var(--color-on-ink);
+}
+.files {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--color-paper-200);
+}
+.files li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--color-paper-200);
+}
+.files li > div {
+  flex: 1;
+  min-width: 0;
+}
+.file-name {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.stage .held {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  /* An iframe is 150px tall by itself, and would keep the page from giving way to the chat. */
+  min-height: 0;
+  padding: 1px;
+  background: var(--color-paper-200);
+}
+.stage .hold {
+  display: none;
+}
+.stage iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: var(--color-surface);
+}
+/* The chat with the page's agent: a column beside the page, under it on a phone. */
+.chat {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 22rem;
+  min-height: 0;
+  margin-left: 1.25rem;
+  border: 1px solid var(--color-paper-200);
+  background: var(--color-paper-50);
+}
+.chat[hidden] {
+  display: none;
+}
+.chat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--color-paper-200);
+}
+.chat-head h2 {
+  font-size: 1rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.chat-stands,
+.chat-status {
+  font: 400 0.8125rem / 1.45 var(--font-mono);
+  color: var(--color-paper-500);
+}
+.chat-status {
+  padding: 0 1rem;
+}
+.chat-status:empty {
+  display: none;
+}
+.chat-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-height: 0;
+  margin: 0;
+  padding: 1rem;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-list li {
+  max-width: 90%;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.chat-you {
+  align-self: flex-end;
+  color: var(--color-on-ink);
+  background: var(--color-ink);
+}
+.chat-agent {
+  align-self: flex-start;
+  border: 1px solid var(--color-paper-200);
+  background: var(--color-surface);
+}
+.chat-agent p strong {
+  font-weight: 600;
+}
+.chat-agent p code {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+/* A button's answer, in the hub's own words. */
+.chat-answer {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+/* The question a reply answers, when the two aren't side by side. */
+.chat-quote {
+  margin-bottom: 0.375rem;
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--color-paper-300);
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--color-paper-500);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-list .chat-empty {
+  display: grid;
+  gap: 0.625rem;
+  max-width: none;
+  margin: auto 0;
+  padding: 0;
+  font-size: 0.875rem;
+  color: var(--color-paper-500);
+  white-space: normal;
+}
+.chat .dialog-error {
+  margin: 0;
+  padding: 0.25rem 1rem 0;
+  font-size: 0.875rem;
+}
+.chat-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 1rem;
+}
+.chat-box {
+  flex: 1;
+  min-width: 0;
+  max-height: 9rem;
+  padding: 0.5rem 0.75rem;
+  resize: none;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--color-ink);
+  field-sizing: content;
+}
+/* An answer as the hub sends it: its action, and what it's about. */
+.dialog-answer {
+  --k: var(--color-paper-100);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  font: 400 0.875rem / 1.5 var(--font-mono);
+}
+.dialog-answer dt {
+  color: var(--color-paper-500);
+}
+.dialog-answer dd {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 899px) {
+  .stage {
+    flex-direction: column;
+  }
+  .chat {
+    width: auto;
+    /* Under the page, with enough of the page left above it to read. */
+    height: 45%;
+    margin: 0;
+    border-width: 1px 0 0;
+  }
+}
+.stage .held[hidden] {
+  display: none;
+}
+.stage-note {
+  margin: auto;
+  padding: 2rem;
+  max-width: 32rem;
+  text-align: center;
+  color: var(--color-paper-500);
+}
+.stage-broken {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+  text-align: left;
+}
+.stage-broken[hidden] {
+  display: none;
+}
+.stage-broken .code {
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
+@media (min-width: 640px) {
+  .hub-header-row,
+  .bar {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+  .home {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+  .title {
+    font-size: 3.75rem;
+  }
+  .find {
+    width: 20rem;
+  }
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .first h1 {
+    font-size: 3rem;
+  }
+  .bar-end {
+    width: auto;
+    margin-left: auto;
+  }
+  /* On one row, after the facts: the facts wrap, the keys don't. */
+  .bar-keys {
+    flex-wrap: nowrap;
+  }
+  .stage {
+    padding: 1.25rem;
+  }
+  .stage .hold {
+    display: block;
+  }
+}
+@media (min-width: 1024px) {
+  .cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.3;
+  }
+}
+@keyframes flash {
+  from {
+    background: var(--color-violet-wash);
+    box-shadow: 0 0 0 3px var(--color-violet-wash);
+  }
+  to {
+    background: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: no motion means none, whatever a rule above says */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: as above */
+    transition: none !important;
+  }
+}

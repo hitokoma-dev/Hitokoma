@@ -1,0 +1,6 @@
+# One line ending everywhere, so a file's bytes don't depend on who checked it out.
+* text=auto eol=lf
+
+# The built kit is committed as built: its file names carry hashes of their bytes.
+internal/kit/dist/** -text
+*.woff2 binary

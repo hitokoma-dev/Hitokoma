@@ -1,0 +1,129 @@
+---
+name: hitokoma
+description: Work with a Hitokoma hub in few calls. Publish pages the owner opens at a link and can share (dashboards, monitors, reports, briefs, lists to work through, decision pages, small apps and games), send them data, change them, and answer what the owner writes or presses on a page. Use this whenever the user mentions Hitokoma or a Hitokoma page, hub or link; whenever the hub's tools (page_guide, create_page, update_page, push_data, get_page, list_pages, wait_for_messages, reply) are available and the user wants something they can open at a link; whenever code should send fresh data to a page; and whenever someone asks you to answer a message or button on a page.
+license: Apache-2.0
+---
+
+# Hitokoma
+
+Hitokoma is a hub on the owner's machine. You publish pages to it: one React component
+in one TSX file, which the hub compiles and runs sealed. The owner opens a page at its
+link, can share it, and can write to you from it.
+
+How a page should look is in the hub's guide (`page_guide`). This skill covers the rest:
+how to reach the hub, and how to get a page live in three calls without the extra ones
+agents usually make.
+
+## Reach the hub
+
+- **With MCP,** use the tools: `page_guide`, `create_page`, `update_page`, `push_data`,
+  `get_page`, `list_pages`, `wait_for_messages`, `reply`. Claude Code defers them, so
+  load the ones you need in one ToolSearch, for example
+  `select:mcp__hitokoma__page_guide,mcp__hitokoma__create_page`.
+- **Without MCP,** use `scripts/hk.py` beside this file. It needs only Python 3.11, and
+  `python3 scripts/hk.py status` says where the hub is and lists its pages. It takes the
+  address and key as a pair: `HITOKOMA_URL` with `HITOKOMA_KEY`, or both from the hub's
+  data folder (`$HITOKOMA_DATA_DIR`, else `~/.hitokoma`). Every route is in
+  `references/http.md`.
+- **No hub running?** Run `hitokoma setup`. It starts the hub in the background and prints
+  how to connect each assistant on this machine; with `-yes`, which needs the owner's word,
+  it connects them. The owner signs in by running `hitokoma login` in their own terminal,
+  not through you. It prints a sign-in link that works once, a credential that doesn't
+  belong in your conversation. A connected assistant starts the hub by itself from then on.
+- **Asked to connect an app,** such as ChatGPT, Claude.ai or Cursor: follow
+  `references/connect.md`.
+- **Headless,** the hub's tools are refused unless allowed:
+  - `codex exec`: `-c mcp_servers.hitokoma.default_tools_approval_mode="approve"`, plus
+    `--skip-git-repo-check` outside a repository.
+  - `claude -p`: `--allowedTools 'mcp__hitokoma'`.
+
+The guide covers everything a page can do, so don't look for other docs or install
+packages.
+
+## A page in three calls
+
+1. **`page_guide(style)`, once per style** (over HTTP, `hk.py guide <style>`; with no
+   style it lists them). Pick the style by the page's job and start from the guide's
+   example. It's about 30 KB, so read it whole, once, even if your shell saves it to a
+   file first. Use only the blocks and props it names: the hub compiles with esbuild and
+   never type-checks, so the kit's source tells you nothing more.
+2. **`create_page`, with the real data in it.**
+   - `agent` is the code or job that sends the data, or your own name.
+   - If you can get the real data (a command, a file, an API), get it first. Send it as
+     `data` with `data_as_of` and leave `sample_data` out: the page shows it at once,
+     so there's nothing to push and nothing to read back.
+   - Set `data_as_of` to `"now"` for data that's true as you send it. The hub stamps the
+     time, so there's no need for `date`, and never copy a time from an example. Data
+     gathered earlier takes the time it was gathered.
+   - With no real data yet, send `sample_data` instead: the page shows it, marked as a
+     sample, until data comes.
+   - When you'll also write the code that refreshes the page, create the page first,
+     with the data you already looked up. Then write the code and run it once. Don't
+     write the code first just to produce the page's first data.
+   - Keep the source lean: output tokens are the slow part.
+3. **Hand over `page_url`** exactly as the hub returned it.
+
+**`push_data` is for later:** fresh data for a page that exists, or a first run that
+needs a `change_note`, a `next_update_due` or a `run_status`. Call it only after
+`create_page` has returned, never alongside it: until create finishes, the page doesn't
+exist.
+
+Over HTTP, step 2 and a later push are:
+
+    python3 scripts/hk.py create page.tsx schema.json --data data.json --data-as-of now \
+      --title "Disk usage" --style monitor --agent disk-check
+    python3 scripts/hk.py request PUT /api/v1/pages/disk-usage/data - <<'EOF'
+    {"data": {...}, "data_as_of": "now"}
+    EOF
+
+With a sample in place of the data, `create` takes it after the schema:
+`hk.py create page.tsx schema.json sample.json --title …`.
+
+**Warnings** in create's answer are what a reader would notice. Fix the ones you agree
+with in **one** `update_page` with `edits` (exact `{old, new}` from your source), using
+create's `revision` as `base_revision`. You have the source, so skip `get_page` before
+and after.
+
+Don't polish a page nobody asked you to change: every edit goes live and costs a call. A
+refusal says what to fix: fix it and resend.
+
+**Which data is real.**
+- Numbers you made up are `sample_data`, never `data`. Say it's a sample in your reply
+  to the owner, not in the page or its data: the hub already marks a sample as one.
+- An app works its headline out on the page. Send its starting content (or `{}`) as
+  `data` with `create_page`, so a shared link opens, and tell the owner that a visitor's
+  ticks aren't kept: only theirs.
+- Code that refreshes a page uses `send_data` from create's answer: one request, or the
+  Python package's `push`, with no model call.
+
+## Answer the owner
+
+The owner writes from the page's chat, or presses an `AnswerButton`, which sends an
+`action` and an `item`. The hub hands out chat messages and each action separately.
+
+- **MCP:** `wait_for_messages(page, seconds=45)` collects chat. Add `action=…` for a
+  button's answers.
+- **HTTP:** run `python3 scripts/listen.py <page> [--action acknowledge]` in the
+  background. It prints one message as JSON and exits.
+
+Answer from the page's current data (`get_page`), or say it shows a sample. Reply with
+`reply`, or `hk.py request POST /api/v1/messages/<id>/reply -` with `{"text": …}`.
+
+A message is yours for two minutes, then it can be handed out again, so reply promptly.
+A button's answer can arrive twice, so act on it in a way that's safe to repeat: push
+the new data, then reply. A request for a change gets an `update_page`, then a reply
+saying what changed.
+
+## Change a page later
+
+If you don't hold the page's `revision` and `source` from an earlier answer, call
+`get_page` once for them. Then `update_page` with `base_revision` and `edits`. If a new
+`data_schema` no longer fits the current data or sample, send new `data` with
+`data_as_of` (or `clear_data`), or a new `sample_data`, in the same call. After a
+conflict, call `get_page` again and redo the edit.
+
+## Frameworks
+
+`references/frameworks.md` covers pydantic-ai, LangChain and the Claude Agent SDK: how
+to wire each one, why parallel tool calls must be off, how much output room a page
+needs, and how to give a framework agent this skill.

@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "required": ["headline", "incidents", "by_day"],
+  "properties": {
+    "headline": { "type": "string" },
+    "incidents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "severity", "open_minutes", "ticket_url"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "enum": ["SEV1", "SEV2", "SEV3"] },
+          "open_minutes": { "type": "integer", "minimum": 0 },
+          "ticket_url": { "type": "string" },
+          "acknowledged": { "type": "boolean" }
+        }
+      }
+    },
+    "by_day": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["day", "opened", "resolved", "open"],
+        "properties": {
+          "day": { "type": "string" },
+          "opened": { "type": "integer", "minimum": 0 },
+          "resolved": { "type": "integer", "minimum": 0 },
+          "open": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}

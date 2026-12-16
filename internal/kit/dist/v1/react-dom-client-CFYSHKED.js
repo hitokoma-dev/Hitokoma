@@ -1,0 +1,1 @@
+import{a as e}from"./chunks/chunk-PFGHZF5Z.js";import"./chunks/chunk-PUTAIQEE.js";import"./chunks/chunk-ZPP2ZJ6F.js";import{c as t}from"./chunks/chunk-DCANE7XH.js";var o=t(e(),1),r=o,{createRoot:a,hydrateRoot:p,version:s}=o;export{a as createRoot,r as default,p as hydrateRoot,s as version};

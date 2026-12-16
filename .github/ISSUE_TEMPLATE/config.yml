@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/hitokoma-dev/Hitokoma/security/advisories/new
+    about: Use a private security report for suspected vulnerabilities.

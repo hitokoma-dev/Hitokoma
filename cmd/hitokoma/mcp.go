@@ -1,0 +1,239 @@
+package main
+
+// `hitokoma mcp`: MCP over stdin and stdout, passed on to the hub running on this machine.
+// An assistant starts it (hitokoma setup tells each one how), so connecting one takes no
+// address and no key to paste: both are read from the hub's data folder. A hub that isn't
+// running is started, so nobody has to keep a terminal open for it.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/hitokoma-dev/hitokoma/internal/config"
+	"github.com/hitokoma-dev/hitokoma/internal/local"
+	"github.com/hitokoma-dev/hitokoma/internal/version"
+)
+
+func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stderr io.Writer) int {
+	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		_, _ = fmt.Fprint(stderr, "Usage: hitokoma mcp [flags]\n\nSpeaks MCP over stdin and stdout for the hub "+
+			"on this machine, and starts the hub if it isn't running. An assistant starts it:\n"+
+			"hitokoma setup connects the ones on this machine, and by hand it's\n\n"+
+			"  claude mcp add -s user hitokoma -- hitokoma mcp\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	dataDir := config.DataDirFlag(fs, os.Getenv)
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	dir, err := config.ResolveDataDir(*dataDir)
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, err)
+		return 2
+	}
+	hub, err := local.Read(dir)
+	switch {
+	case errors.Is(err, local.ErrNoURL):
+		_, _ = fmt.Fprintf(stderr, "No hub has run on %s.\nStart the hub first (hitokoma setup), or point at its data with -data-dir.\n", dir)
+		return 1
+	case errors.Is(err, local.ErrNoKey):
+		_, _ = fmt.Fprintf(stderr, "The hub's key isn't in %s: this hub made its key before it kept one there.\n"+
+			"Run this once (agents that use the old key will need the new one):\n\n  %s\n", dir, command(dir, "key"))
+		return 1
+	case err != nil:
+		_, _ = fmt.Fprintln(stderr, err)
+		return 1
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// A hub that others reach is its owner's to start: explain says how.
+	if addr := hostPort(hub.URL); !listening(addr) {
+		if public, known := publicElsewhere(dir); known && public == "" {
+			if err := startHub(dir, addr, ""); err != nil {
+				_, _ = fmt.Fprintf(stderr, "Couldn't start the hub: %v\nTo see why, start it yourself: %s\n", err, startLine(dir))
+				return 1
+			}
+		}
+	}
+	link := &hubLink{dir: dir, key: hub.Key}
+	if err := forward(ctx, hub.URL, link, stdin, stdout); err != nil {
+		_, _ = fmt.Fprintln(stderr, explain(err, link, hub.URL, dir))
+		return 1
+	}
+	return 0
+}
+
+// explain says what to do about a hub that couldn't be reached or refused the key. It goes
+// by what the connection itself reported, never by words found in an error: a port number
+// can read like a status code.
+func explain(err error, link *hubLink, hubURL, dir string) string {
+	switch {
+	case link.refused.Load():
+		return fmt.Sprintf("The hub at %s refused the key in %s.\nFor a key the two agree on, run: %s",
+			hubURL, dir, command(dir, "key"))
+	case errors.Is(err, context.Canceled):
+		return "stopped"
+	case link.unreachable.Load():
+		return fmt.Sprintf("The hub isn't running at %s.\nStart it first: %s", hubURL, startLine(dir))
+	case errors.Is(err, errSlowStart):
+		return fmt.Sprintf("The hub at %s didn't answer in %s. Is something else listening there?", hubURL, startWithin)
+	}
+	return fmt.Sprintf("Couldn't reach the hub at %s: %v", hubURL, err)
+}
+
+// hubLink carries requests to the hub on this machine: with its key, straight to it, and
+// nowhere else.
+type hubLink struct {
+	dir string
+	key string // the key as first read, if the file can't be read again
+	// What the connection last reported, for explain.
+	refused, unreachable atomic.Bool
+}
+
+// direct reaches the hub without a proxy. Go leaves proxies out for this machine's own
+// addresses, but a hub bound to one of the machine's network addresses isn't one of
+// those, and a proxy named in the environment would be handed the key.
+var direct = func() http.RoundTripper {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.Proxy = nil
+	return t
+}()
+
+func (l *hubLink) RoundTrip(r *http.Request) (*http.Response, error) {
+	// The key is read for each request, so a key replaced with `hitokoma key` is picked up
+	// by an assistant that's already connected.
+	key := l.key
+	if hub, err := local.Read(l.dir); err == nil {
+		key = hub.Key
+	}
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+key)
+	res, err := direct.RoundTrip(r)
+	l.unreachable.Store(err != nil)
+	l.refused.Store(err == nil && res.StatusCode == http.StatusUnauthorized)
+	return res, err
+}
+
+// startWithin is how long the hub has to answer when the command starts. Tool calls
+// afterwards wait as long as they need: a wait for a message is most of a minute.
+var startWithin = 15 * time.Second
+
+var errSlowStart = errors.New("the hub didn't answer in time")
+
+// forward serves MCP on in and out, passing everything to the hub: its tools as it lists
+// them, its prompts and its instructions. Each side speaks the protocol version its own
+// peer asked for.
+//
+// A call is one request to the hub and is never sent twice: if the hub restarts while a
+// call is on its way, that call fails and the next one works.
+func forward(ctx context.Context, hubURL string, link *hubLink, in io.ReadCloser, out io.WriteCloser) error {
+	type started struct {
+		up      *sdk.ClientSession
+		tools   []*sdk.Tool
+		prompts []*sdk.Prompt
+		err     error
+	}
+	begun := make(chan started, 1)
+	go func() {
+		var st started
+		client := sdk.NewClient(&sdk.Implementation{Name: "hitokoma-mcp", Version: version.Version}, nil)
+		st.up, st.err = client.Connect(ctx, &sdk.StreamableClientTransport{
+			Endpoint: hubURL + "/mcp",
+			HTTPClient: &http.Client{
+				Transport: link,
+				// The key never follows a redirect.
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			},
+			// The hub keeps no session and sends nothing by itself, and a call cut off is
+			// never taken up again.
+			DisableStandaloneSSE: true,
+			MaxRetries:           -1,
+		}, nil)
+		if st.err == nil {
+			var tools *sdk.ListToolsResult
+			if tools, st.err = st.up.ListTools(ctx, nil); st.err == nil {
+				st.tools = tools.Tools
+			}
+		}
+		if st.err == nil {
+			var prompts *sdk.ListPromptsResult
+			if prompts, st.err = st.up.ListPrompts(ctx, nil); st.err == nil {
+				st.prompts = prompts.Prompts
+			}
+		}
+		begun <- st
+	}()
+	// Something that accepts the connection and then says nothing isn't a hub to wait on.
+	var st started
+	select {
+	case st = <-begun:
+	case <-time.After(startWithin):
+		return errSlowStart
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if st.up != nil {
+		defer func() { _ = st.up.Close() }()
+	}
+	if st.err != nil {
+		return st.err
+	}
+	up := st.up
+
+	var instructions string
+	if init := up.InitializeResult(); init != nil {
+		instructions = init.Instructions
+	}
+	server := sdk.NewServer(&sdk.Implementation{Name: "hitokoma", Version: version.Version},
+		&sdk.ServerOptions{Instructions: instructions})
+	for _, tool := range st.tools {
+		server.AddTool(tool, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			// The arguments go on as they came, unread: the hub checks them.
+			res, err := up.CallTool(ctx, &sdk.CallToolParams{Name: req.Params.Name, Arguments: req.Params.Arguments})
+			if err != nil {
+				return nil, err
+			}
+			return exactly(res), nil
+		})
+	}
+	for _, prompt := range st.prompts {
+		server.AddPrompt(prompt, func(ctx context.Context, req *sdk.GetPromptRequest) (*sdk.GetPromptResult, error) {
+			return up.GetPrompt(ctx, &sdk.GetPromptParams{Name: req.Params.Name, Arguments: req.Params.Arguments})
+		})
+	}
+	return server.Run(ctx, &sdk.IOTransport{Reader: in, Writer: out})
+}
+
+// exactly keeps a result's structured content as the hub wrote it. Read into Go values
+// and written out again, a number past 2^53 would be rounded and an object's keys
+// reordered; the hub sends the same JSON as the result's text, so that text is what goes
+// on.
+func exactly(res *sdk.CallToolResult) *sdk.CallToolResult {
+	if res.StructuredContent == nil || len(res.Content) != 1 {
+		return res
+	}
+	text, ok := res.Content[0].(*sdk.TextContent)
+	if !ok || !json.Valid([]byte(text.Text)) {
+		return res
+	}
+	res.StructuredContent = json.RawMessage(text.Text)
+	return res
+}

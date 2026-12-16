@@ -1,0 +1,164 @@
+/* Inlined into every sealed page as <style type="text/tailwindcss">, which Tailwind's
+   in-browser build reads. It maps the tokens of the page's style (styles.css) for Tailwind
+   and sets chart defaults that follow the data-visualization rules (hairline solid grid,
+   recessive axes, thin marks). */
+/* dark: follows the page's scheme: the reader's system setting, or the one the hub forces
+   with data-scheme on <html>. Without data-scheme this is Tailwind's own dark variant. */
+@custom-variant dark {
+  &:where(:root[data-scheme="dark"], :root[data-scheme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-scheme]), :root:not([data-scheme]) *) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  /* The fonts and the emphasis colour come from the page's style (styles.css). */
+  --font-sans: var(--body-font);
+  --font-display: var(--display-font);
+  --font-mono: var(--mono-font);
+  --color-emphasis: var(--emphasis);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  /* Charts: --chart-1 is the page's accent; --chart-muted greys out everything else. The
+     five series hues are in an order checked for colour-blind readers (styles.css); use
+     them in that order, never cycled. --positive/--negative are for up/down and good/bad. */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-muted: var(--chart-muted);
+  --color-positive: var(--positive);
+  --color-negative: var(--negative);
+  --color-warning: var(--warning);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* The corner radius every style shares. No style sets its own, and the blocks, the shadcn
+   components and Tailwind's rounded-* classes all read it. */
+:root {
+  --radius: 0.5rem;
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Numbers in tables line up. Big standalone numbers keep proportional figures. */
+  td,
+  th {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Recharts defaults: a hairline solid grid, quiet axes, and a tooltip that matches the
+   cards. A page can still override any of these with props. */
+.recharts-cartesian-grid line {
+  stroke: var(--chart-grid);
+  stroke-dasharray: none;
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--chart-grid);
+}
+.recharts-cartesian-axis-tick-value,
+.recharts-label,
+.recharts-legend-item-text {
+  fill: var(--chart-axis);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.recharts-default-tooltip {
+  /* biome-ignore lint/complexity/noImportantStyles: Recharts sets these inline */
+  border: 1px solid var(--border) !important;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(20 22 43 / 0.08);
+  font-size: 12px;
+  /* biome-ignore lint/complexity/noImportantStyles: Recharts sets these inline */
+  padding: 8px 10px !important;
+}
+.recharts-tooltip-label {
+  color: var(--foreground);
+  font-weight: 500;
+  /* biome-ignore lint/complexity/noImportantStyles: Recharts sets these inline */
+  margin-bottom: 2px !important;
+}
+.recharts-tooltip-cursor {
+  fill: var(--muted);
+}
+/* Recharts' default purple and blue, for marks that set no colour of their own. */
+.recharts-layer [fill="#8884d8"],
+.recharts-layer [fill="#3182bd"] {
+  fill: var(--chart-1);
+}
+.recharts-layer [stroke="#8884d8"],
+.recharts-layer [stroke="#3182bd"] {
+  stroke: var(--chart-1);
+}
+
+/* Markdown sent as data: Tailwind's reset removes heading and list styles. */
+.hk-markdown {
+  line-height: 1.6;
+}
+.hk-markdown > * + * {
+  margin-top: 0.75em;
+}
+.hk-markdown h1 {
+  font-size: 1.5em;
+  font-weight: 600;
+}
+.hk-markdown h2 {
+  font-size: 1.25em;
+  font-weight: 600;
+}
+.hk-markdown h3 {
+  font-weight: 600;
+}
+.hk-markdown ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.hk-markdown ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.hk-markdown code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}
+.hk-markdown blockquote {
+  border-left: 3px solid var(--color-border);
+  padding-left: 1em;
+  color: var(--color-muted-foreground);
+}

@@ -1,0 +1,23 @@
+{
+  "imports": {
+    "react": "/kit/v1/react-WE7INU2B.js",
+    "react/jsx-runtime": "/kit/v1/jsx-runtime-VWN5BFWG.js",
+    "react-dom/client": "/kit/v1/react-dom-client-CFYSHKED.js",
+    "recharts": "/kit/v1/recharts-J7P3KXNH.js",
+    "@tanstack/react-table": "/kit/v1/tanstack-table-PIICYJNW.js",
+    "lucide-react": "/kit/v1/lucide-EURMEBWS.js",
+    "hitokoma": "/kit/v1/hitokoma-AXA55IVL.js",
+    "hitokoma/blocks": "/kit/v1/blocks-EVW5U4XU.js",
+    "hitokoma/map": "/kit/v1/map-QBKLVEXE.js",
+    "@/lib/utils": "/kit/v1/utils-A4XSGJTY.js",
+    "@/components/ui/card": "/kit/v1/ui-card-Y2MP3F34.js",
+    "@/components/ui/button": "/kit/v1/ui-button-LZTMAHHZ.js",
+    "@/components/ui/badge": "/kit/v1/ui-badge-RMQ64PAJ.js",
+    "@/components/ui/table": "/kit/v1/ui-table-AXRF6HZY.js",
+    "@/components/ui/tabs": "/kit/v1/ui-tabs-NI3VLS7R.js",
+    "@/components/ui/select": "/kit/v1/ui-select-WQAR4BIN.js",
+    "@/components/ui/input": "/kit/v1/ui-input-YPTPKC5K.js",
+    "@/components/ui/separator": "/kit/v1/ui-separator-465ZRDA7.js",
+    "@/components/ui/alert": "/kit/v1/ui-alert-WFSWWP4H.js"
+  }
+}

@@ -1,0 +1,46 @@
+# Release builds: `goreleaser release` on a tag (the release workflow), or
+# `make snapshot` to build the same files here without publishing anything.
+version: 2
+project_name: hitokoma
+
+builds:
+  - main: ./cmd/hitokoma
+    binary: hitokoma
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    # Where `hitokoma version` reads them: the same two the Makefile stamps.
+    ldflags:
+      - -s -w
+      - -X github.com/hitokoma-dev/hitokoma/internal/version.Version={{ .Version }}
+      - -X github.com/hitokoma-dev/hitokoma/internal/version.Commit={{ .ShortCommit }}
+
+archives:
+  # No version in the names, so the installers find a release's files by one fixed name.
+  - name_template: "hitokoma_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  # The installers travel with the release they install.
+  extra_files:
+    - glob: install.sh
+    - glob: install.ps1
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^test"
+      - "^docs"

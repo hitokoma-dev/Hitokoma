@@ -1,0 +1,7 @@
+# The image is built from Go sources alone.
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!LICENSE

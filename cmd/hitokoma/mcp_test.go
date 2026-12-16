@@ -1,0 +1,466 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/hitokoma-dev/hitokoma/internal/local"
+	"github.com/hitokoma-dev/hitokoma/internal/pages"
+	"github.com/hitokoma-dev/hitokoma/internal/server"
+	"github.com/hitokoma-dev/hitokoma/internal/testutil"
+)
+
+// localHub is a hub listening on this machine, with its data folder's two files written
+// as the real hub writes them.
+type localHub struct {
+	*testutil.Hub
+	dir string
+	srv *httptest.Server
+}
+
+func startLocalHub(t *testing.T) *localHub {
+	t.Helper()
+	hub := testutil.New(t)
+	h := &localHub{Hub: hub, dir: t.TempDir()}
+	h.srv = httptest.NewServer(server.New(server.Options{
+		Log: slog.New(slog.DiscardHandler), Pages: hub.Pages, Kit: hub.Kit, PublicURL: testutil.PublicURL,
+	}))
+	t.Cleanup(h.srv.Close)
+	t.Cleanup(hub.Pages.CloseWaits)
+	if err := local.WriteURL(h.dir, h.srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.WriteKey(h.dir, hub.Key); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// wire records what `hitokoma mcp` wrote to its stdout, as written: a client reads it into
+// its own values, which is no way to tell whether a number arrived whole.
+type wire struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+	io.ReadCloser
+}
+
+func (w *wire) Read(p []byte) (int, error) {
+	n, err := w.ReadCloser.Read(p)
+	w.mu.Lock()
+	w.b.Write(p[:n])
+	w.mu.Unlock()
+	return n, err
+}
+
+func (w *wire) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.b.String()
+}
+
+// assistant runs `hitokoma mcp` for a data folder and connects to it as an assistant
+// does, over its stdin and stdout.
+func assistant(t *testing.T, dir string) *sdk.ClientSession {
+	t.Helper()
+	cs, _ := assistantAndWire(t, dir)
+	return cs
+}
+
+func assistantAndWire(t *testing.T, dir string) (*sdk.ClientSession, *wire) {
+	t.Helper()
+	toCmd, fromAssistant := io.Pipe()
+	fromCmdPipe, fromCmd := io.Pipe()
+	toAssistant := &wire{ReadCloser: fromCmdPipe}
+	done := make(chan int, 1)
+	var stderr bytes.Buffer
+	go func() { done <- mcpCommand([]string{"-data-dir", dir}, toCmd, fromCmd, &stderr) }()
+	cs, err := sdk.NewClient(&sdk.Implementation{Name: "assistant", Version: "0"}, nil).
+		Connect(t.Context(), &sdk.IOTransport{Reader: toAssistant, Writer: fromAssistant}, nil)
+	if err != nil {
+		t.Fatalf("connect over stdio: %v\n%s", err, stderr.String())
+	}
+	t.Cleanup(func() {
+		_ = cs.Close()
+		_ = fromAssistant.Close()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("hitokoma mcp didn't stop when its assistant left")
+		}
+	})
+	return cs, toAssistant
+}
+
+func toolText(res *sdk.CallToolResult) string {
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*sdk.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String()
+}
+
+// An assistant connected with `hitokoma mcp` gets what one connected to the hub's own
+// address gets: the same tools, whole, the same instructions and prompt, and every answer
+// as the hub wrote it.
+func TestMCPOverStdioIsTheHubsMCP(t *testing.T) {
+	hub := startLocalHub(t)
+	cs, written := assistantAndWire(t, hub.dir)
+	ctx := t.Context()
+
+	if got := cs.InitializeResult().Instructions; !strings.Contains(got, "create_page") {
+		t.Errorf("the hub's instructions should be passed on: %q", got)
+	}
+	listed, err := cs.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]*sdk.Tool{}
+	for _, tool := range listed.Tools {
+		byName[tool.Name] = tool
+	}
+	for _, op := range pages.Ops {
+		tool := byName[op.Tool]
+		if tool == nil || tool.Description == "" || tool.InputSchema == nil {
+			t.Errorf("%s should be offered whole: %+v", op.Tool, tool)
+		}
+	}
+	if len(byName) != len(pages.Ops) {
+		t.Errorf("tools: %d, want the hub's %d", len(byName), len(pages.Ops))
+	}
+	// Whole means its output schema too: a client checks answers against it.
+	if byName["get_page"] != nil && byName["get_page"].OutputSchema == nil {
+		t.Error("get_page lost its output schema on the way")
+	}
+	prompts, err := cs.ListPrompts(ctx, nil)
+	if err != nil || len(prompts.Prompts) != 1 || prompts.Prompts[0].Name != "write_page" {
+		t.Fatalf("prompts: %+v, %v", prompts, err)
+	}
+	if got, err := cs.GetPrompt(ctx, &sdk.GetPromptParams{Name: "write_page", Arguments: map[string]string{"style": "brief"}}); err != nil || len(got.Messages) == 0 {
+		t.Errorf("the prompt: %+v, %v", got, err)
+	}
+
+	// A page made through it is a page on the hub.
+	var schema, sample any
+	_ = json.Unmarshal([]byte(`{"type":"object","properties":{"id":{"type":"integer"},"zeta":{"type":"number"},"alpha":{"type":"number"}}}`), &schema)
+	_ = json.Unmarshal([]byte(`{"zeta":1,"alpha":2,"id":1}`), &sample)
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "create_page", Arguments: map[string]any{
+		"name": "signups", "agent": "growth-bot", "title": "Weekly signups", "style": "brief",
+		"source": testutil.PageSource, "data_schema": schema, "sample_data": sample,
+	}})
+	if err != nil || res.IsError {
+		t.Fatalf("create_page: %v %s", err, toolText(res))
+	}
+	if _, err := hub.Store.PageByName(ctx, "signups"); err != nil {
+		t.Fatalf("the page isn't on the hub: %v", err)
+	}
+
+	// Answers arrive exactly as the hub wrote them: every digit of a number past 2^53, and
+	// the keys in the agent's order, in the text and in the structured content alike.
+	if _, err := hub.Pages.Push(ctx, "signups", pages.PushIn{
+		Data: json.RawMessage(`{"zeta":1,"alpha":2,"id":9007199254740993}`), DataAsOf: "2026-11-16T09:00:00Z",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "get_page", Arguments: map[string]any{"name": "signups"}})
+	if err != nil || res.IsError {
+		t.Fatalf("get_page: %v %s", err, toolText(res))
+	}
+	const exact = `{"zeta":1,"alpha":2,"id":9007199254740993}`
+	if !strings.Contains(toolText(res), exact) {
+		t.Errorf("the text changed on the way: %s", toolText(res))
+	}
+	if res.StructuredContent == nil || !strings.Contains(written.String(), `"structuredContent":{`) ||
+		!strings.Contains(written.String(), `"data":`+exact) {
+		t.Errorf("the structured content changed on the way; written to the assistant:\n%s", written.String())
+	}
+
+	// A refusal reaches the assistant as the tool's error, in the hub's words.
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "get_page", Arguments: map[string]any{"name": "nope"}})
+	if err != nil || !res.IsError || !strings.Contains(toolText(res), "list_pages") {
+		t.Errorf("a refusal: %v, error %v, %q", err, res != nil && res.IsError, toolText(res))
+	}
+	// Arguments the hub would refuse are refused by the hub, not swallowed on the way.
+	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "push_data", Arguments: map[string]any{"name": "signups", "data": map[string]any{}}})
+	if err == nil && (res == nil || !res.IsError) {
+		t.Errorf("a push with no time should be refused: %q", toolText(res))
+	}
+}
+
+// A wait through `hitokoma mcp` is woken when the owner writes, and other calls go
+// through while it waits.
+func TestAWaitOverStdio(t *testing.T) {
+	hub := startLocalHub(t)
+	p := hub.CreatePage(t, "signups")
+	cs := assistant(t, hub.dir)
+	ctx := t.Context()
+	type result struct {
+		res *sdk.CallToolResult
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "wait_for_messages", Arguments: map[string]any{"page": "signups", "seconds": 10}})
+		done <- result{res, err}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	// The wait doesn't hold the line.
+	if res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "list_pages", Arguments: map[string]any{}}); err != nil || res.IsError {
+		t.Errorf("a call during a wait: %v", err)
+	}
+	if chat, _ := hub.Pages.ChatOf(ctx, "signups", p.ID, 0); chat.Answers != pages.AnswersNow {
+		t.Errorf("while the assistant waits, the chat says %q", chat.Answers)
+	}
+	sent := time.Now()
+	if _, err := hub.Pages.Send(ctx, "signups", pages.SendIn{ID: p.ID, Key: "m-1", Text: "Why did it drop?"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-done:
+		if r.err != nil || r.res.IsError || !strings.Contains(toolText(r.res), "Why did it drop?") || time.Since(sent) > 3*time.Second {
+			t.Errorf("the wait: %v, %q, %v after the message", r.err, toolText(r.res), time.Since(sent))
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the wait wasn't woken")
+	}
+}
+
+// When the hub restarts under a connected assistant, a call made meanwhile fails and isn't
+// sent again, and the next call works.
+func TestTheHubRestartsUnderAnAssistant(t *testing.T) {
+	hub := startLocalHub(t)
+	hub.CreatePage(t, "signups")
+	cs := assistant(t, hub.dir)
+	ctx := t.Context()
+	list := func() (*sdk.CallToolResult, error) {
+		return cs.CallTool(ctx, &sdk.CallToolParams{Name: "list_pages", Arguments: map[string]any{}})
+	}
+	if res, err := list(); err != nil || res.IsError {
+		t.Fatalf("before the restart: %v", err)
+	}
+	// The hub goes away, and comes back at the same address.
+	addr := hub.srv.Listener.Addr().String()
+	handler := hub.srv.Config.Handler
+	hub.srv.Close()
+	if res, err := list(); err == nil && !res.IsError {
+		t.Error("a call with the hub down should fail")
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", addr)
+	if err != nil {
+		t.Skipf("the address was taken before the hub came back: %v", err)
+	}
+	again := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
+	go func() { _ = again.Serve(ln) }()
+	t.Cleanup(func() { _ = again.Close() })
+	if res, err := list(); err != nil || res.IsError || !strings.Contains(toolText(res), "signups") {
+		t.Errorf("after the restart: %v, %q", err, toolText(res))
+	}
+}
+
+// What `hitokoma mcp` says when it can't start: each time, what to do.
+func TestMCPSaysWhatToDo(t *testing.T) {
+	hub := startLocalHub(t)
+	run := func(dir string) (int, string) {
+		t.Helper()
+		in, w := io.Pipe()
+		_ = w.Close()
+		var stderr bytes.Buffer
+		done := make(chan int, 1)
+		go func() { done <- mcpCommand([]string{"-data-dir", dir}, in, nopWriteCloser{io.Discard}, &stderr) }()
+		select {
+		case code := <-done:
+			return code, stderr.String()
+		case <-time.After(10 * time.Second):
+			t.Fatal("hitokoma mcp didn't stop")
+			return 0, ""
+		}
+	}
+
+	if code, said := run(t.TempDir()); code != 1 || !strings.Contains(said, "Start the hub first") {
+		t.Errorf("a folder no hub has run on: %d %q", code, said)
+	}
+	// A hub from before it kept its key in a file.
+	old := t.TempDir()
+	_ = local.WriteURL(old, hub.srv.URL)
+	if code, said := run(old); code != 1 || !strings.Contains(said, "hitokoma key") {
+		t.Errorf("no key file: %d %q", code, said)
+	}
+	// A key the hub doesn't know: the file and the hub disagree.
+	wrong := t.TempDir()
+	_ = local.WriteURL(wrong, hub.srv.URL)
+	_ = local.WriteKey(wrong, "hk_not-the-hubs-key")
+	code, said := run(wrong)
+	if code != 1 || !strings.Contains(said, "refused the key") || !strings.Contains(said, "hitokoma key") {
+		t.Errorf("a refused key: %d %q", code, said)
+	}
+	if strings.Contains(said, "hk_not-the-hubs-key") {
+		t.Errorf("the key is never printed: %q", said)
+	}
+	// Nothing listens where the hub last did.
+	down := t.TempDir()
+	gone := httptest.NewServer(nil)
+	_ = local.WriteURL(down, gone.URL)
+	_ = local.WriteKey(down, hub.Key)
+	gone.Close()
+	if code, said := run(down); code != 1 || !strings.Contains(said, "isn't running") || !strings.Contains(said, "hitokoma") {
+		t.Errorf("no hub at the address: %d %q", code, said)
+	}
+	// What to do is told from what the connection reported, not from words in an error: a
+	// port can read like a status code. And each command names this hub's data folder, so
+	// following the advice never acts on another hub.
+	portLike401 := t.TempDir()
+	_ = local.WriteURL(portLike401, "http://127.0.0.1:40123")
+	_ = local.WriteKey(portLike401, hub.Key)
+	if ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:40123"); err == nil {
+		_ = ln.Close() // it was free: nothing listens there now
+		if code, said := run(portLike401); code != 1 || !strings.Contains(said, "isn't running") || strings.Contains(said, "refused the key") {
+			t.Errorf("a refused connection on a port with 401 in it: %d %q", code, said)
+		}
+	}
+	for dir, said := range map[string]string{wrong: said, old: func() string { _, s := run(old); return s }()} {
+		if !strings.Contains(said, `hitokoma key -data-dir "`+dir+`"`) {
+			t.Errorf("the advice should name this hub's data folder %s: %q", dir, said)
+		}
+	}
+
+	// Something that takes the connection and says nothing: the command gives up, and
+	// doesn't sit there for good after its assistant has gone.
+	was := startWithin
+	startWithin = 300 * time.Millisecond
+	t.Cleanup(func() { startWithin = was })
+	silent, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = silent.Close() })
+	go func() {
+		for {
+			c, err := silent.Accept()
+			if err != nil {
+				return
+			}
+			defer func() { _ = c.Close() }() // held open, never answered
+		}
+	}()
+	stalls := t.TempDir()
+	_ = local.WriteURL(stalls, "http://"+silent.Addr().String())
+	_ = local.WriteKey(stalls, hub.Key)
+	if code, said := run(stalls); code != 1 || !strings.Contains(said, "didn't answer") {
+		t.Errorf("a listener that never answers: %d %q", code, said)
+	}
+}
+
+// A key replaced with `hitokoma key` is picked up by an assistant that's already
+// connected: the command reads the key for each request.
+func TestANewKeyReachesAConnectedAssistant(t *testing.T) {
+	hub := startLocalHub(t)
+	hub.CreatePage(t, "signups")
+	cs := assistant(t, hub.dir)
+	list := func() (*sdk.CallToolResult, error) {
+		return cs.CallTool(t.Context(), &sdk.CallToolParams{Name: "list_pages", Arguments: map[string]any{}})
+	}
+	if res, err := list(); err != nil || res.IsError {
+		t.Fatalf("before the new key: %v", err)
+	}
+	// What `hitokoma key` does: the database and the file change together.
+	fresh, err := hub.Store.ReplaceKeyAnd(t.Context(), func(key string) error { return local.WriteKey(hub.dir, key) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := hub.Store.KeyValid(t.Context(), hub.Key); ok || fresh == hub.Key {
+		t.Fatal("the old key should have stopped working")
+	}
+	if res, err := list(); err != nil || res.IsError || !strings.Contains(toolText(res), "signups") {
+		t.Errorf("after the new key, with no reconnecting: %v, %q", err, toolText(res))
+	}
+}
+
+// A call the hub accepted and then dropped is not sent again: the assistant is told it
+// failed, and what the call would have done is done at most once.
+func TestACallCutOffIsNotSentAgain(t *testing.T) {
+	hub := testutil.New(t)
+	hub.CreatePage(t, "signups")
+	real := server.New(server.Options{Log: slog.New(slog.DiscardHandler), Pages: hub.Pages, Kit: hub.Kit, PublicURL: testutil.PublicURL})
+	var pushes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		// The first push is taken and the connection dropped before any answer.
+		if bytes.Contains(body, []byte(`"push_data"`)) && pushes.Add(1) == 1 {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		real.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(hub.Pages.CloseWaits)
+	dir := t.TempDir()
+	_ = local.WriteURL(dir, srv.URL)
+	_ = local.WriteKey(dir, hub.Key)
+	cs := assistant(t, dir)
+	push := func() (*sdk.CallToolResult, error) {
+		return cs.CallTool(t.Context(), &sdk.CallToolParams{Name: "push_data", Arguments: map[string]any{
+			"name": "signups", "data": map[string]any{"n": 57}, "data_as_of": "2026-11-16T09:00:00Z",
+		}})
+	}
+	if res, err := push(); err == nil && !res.IsError {
+		t.Error("a call whose answer never came should fail")
+	}
+	if n := pushes.Load(); n != 1 {
+		t.Errorf("the cut-off call reached the hub %d times, want once", n)
+	}
+	// The next call is a new one, and works.
+	if res, err := push(); err != nil || res.IsError {
+		t.Errorf("the next call: %v %s", err, toolText(res))
+	}
+	if n := pushes.Load(); n != 2 {
+		t.Errorf("two calls reached the hub %d times", n)
+	}
+}
+
+type nopWriteCloser struct{ io.Writer }
+
+func (nopWriteCloser) Close() error { return nil }
+
+// The key goes to the hub's own address and nowhere else: a hub that answers with a
+// redirect doesn't send the assistant's key on to wherever it points.
+func TestTheKeyIsNotSentAfterARedirect(t *testing.T) {
+	var got string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+	}))
+	t.Cleanup(elsewhere.Close)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+"/mcp", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirecting.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	in, w := io.Pipe()
+	_ = w.Close()
+	err := forward(ctx, redirecting.URL, &hubLink{key: "hk_secret"}, in, nopWriteCloser{io.Discard})
+	if err == nil {
+		t.Error("a hub that redirects isn't a hub to connect to")
+	}
+	if got != "" {
+		t.Errorf("the key followed a redirect to another address: %q", got)
+	}
+}

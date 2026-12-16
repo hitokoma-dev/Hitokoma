@@ -1,0 +1,28 @@
+{{/* What a share link's address answers until the browser holds the page's link: the same
+     for every name. The link's token is after the #, which only the browser has; the
+     script hands it to the hub and, if it opens the page, loads this address again. */}}
+{{define "open"}}{{template "head" .}}
+<body>
+<main class="notice">
+  {{template "logo-plain" .}}
+  <div id="opening">
+    <h1>Opening the page…</h1>
+    <noscript><p class="quiet">This page needs JavaScript to open.</p></noscript>
+  </div>
+  <div id="no-page" hidden>
+    <h1>This link doesn't open a page</h1>
+    <p class="quiet">The page may have been deleted, or its owner stopped sharing it or made a new link. Ask whoever sent you the link for the current one.</p>
+  </div>
+  <div id="no-cookies" hidden>
+    <h1>Allow cookies to open this page</h1>
+    <p class="quiet">The hub keeps your way into a shared page in a cookie, and this browser didn't keep it. Allow cookies for this site, then open the link again.</p>
+  </div>
+  <div id="no-hub" hidden>
+    <h1>The page didn't open</h1>
+    <p class="quiet">The hub couldn't be reached, or couldn't answer. Check your connection and load this address again.</p>
+  </div>
+</main>
+<script type="module" src="{{static "js/open.js"}}"></script>
+</body>
+</html>
+{{end}}

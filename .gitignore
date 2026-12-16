@@ -1,0 +1,64 @@
+# A data directory inside the checkout (the default is ~/.hitokoma)
+/data/
+
+# Go
+/bin/
+/dist/
+*.test
+coverage.out
+
+# Node. The built kit in internal/kit/dist is committed on purpose: the hub builds with Go
+# alone, and Node is needed only to change the kit.
+node_modules/
+/kit/.gen/
+
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Local settings and secrets. The example settings file is the one exception.
+.env
+.env.*
+!.env.example
+.envrc
+/.claude/
+
+# Test output
+test-results/
+playwright-report/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local testing notes, captures and workspace files
+dogfood*
+.scratch/
+.sandbox/
+.codex/
+.playwright-mcp/
+.local/
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+/captures/
+/screenshots/
+/film/
+/tmp/
+/artifacts/
+
+# Local databases, private keys and repository backups
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+*.pem
+*.key
+*.bundle

@@ -1,0 +1,44 @@
+{{/* A page, for its owner or (.Visitor) for someone with its share link, who gets the
+     page, how fresh it is and the download, and nothing else. */}}
+{{define "page"}}{{template "head" .}}
+<body class="page-screen">
+<header class="hub-header">
+  {{if .Visitor}}<div class="hub-header-row">
+    {{template "logo-plain" .}}
+    <span class="chip chip-shared" title="You opened this page with a link from its owner. You can read it, try its controls and download its data; what you do on it isn't kept.">Shared page<span class="chip-more"> · your changes aren't kept</span></span>
+  </div>{{else}}{{template "header-row" .}}{{end}}
+  <div class="bar">
+    <h1>{{.Page.Title}}</h1>
+    <span class="bar-made">Made by AI · {{.Page.Agent}}</span>
+    <span class="bar-end">
+      <span id="trouble" class="chip chip-warn" role="status" hidden>Can't reach the hub · trying again</span>
+      {{if not .Visitor}}<span id="unsaved" class="chip chip-warn" role="status" hidden></span>{{end}}
+      {{if not .Visitor}}<span id="sample" class="chip" title="The agent hasn't sent data yet. This is the sample it wrote with the page." hidden>Sample data</span>{{end}}
+      <span id="freshness" class="freshness"></span>
+      {{/* The keys, kept together when the bar wraps. */}}
+      <span class="bar-keys">
+        {{if not .Visitor}}<button id="ask" class="key key-main bar-ask" type="button" aria-expanded="false" aria-controls="chat">Ask {{.Page.Agent}}</button>{{end}}
+        {{/* On a phone the rest waits under "More", so the page itself gets the screen. */}}
+        <button id="more" class="key bar-toggle" type="button" aria-expanded="false" aria-controls="bar-more">More</button>
+        <span id="bar-more" class="bar-more">
+          <span id="freshness-more" class="freshness"></span>
+          <button id="download" class="key" type="button" hidden>Download data</button>
+          {{if not .Visitor}}<button id="share" class="key" type="button">Share</button>
+          <button id="delete" class="key" type="button">Delete</button>{{end}}
+        </span>
+      </span>
+    </span>
+  </div>
+</header>
+<main class="stage" id="page" data-name="{{.Page.Name}}" data-title="{{.Page.Title}}" data-agent="{{.Page.Agent}}"{{if .Visitor}} data-visitor{{end}}>
+  <div class="held" id="held">
+    <span class="hold hold-tl" aria-hidden="true"></span>
+    <span class="hold hold-br" aria-hidden="true"></span>
+  </div>
+  {{/* The owner's messages with the page's agent: beside the page, under it on a phone. */}}
+  {{if not .Visitor}}<aside id="chat" class="chat" aria-label="Messages with {{.Page.Agent}}" hidden></aside>{{end}}
+</main>
+<script type="module" src="{{static "js/page.js"}}"></script>
+</body>
+</html>
+{{end}}
