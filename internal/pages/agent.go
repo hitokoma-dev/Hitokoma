@@ -30,6 +30,7 @@ var Ops = []Op{
 	{"create_page", "POST", "/api/v1/pages"},
 	{"list_pages", "GET", "/api/v1/pages"},
 	{"get_page", "GET", "/api/v1/pages/{name}"},
+	{"view_page", "GET", "/api/v1/pages/{name}/view"},
 	{"update_page", "PATCH", "/api/v1/pages/{name}"},
 	{"push_data", "PUT", "/api/v1/pages/{name}/data"},
 	{"wait_for_messages", "POST", "/api/v1/pages/{name}/messages/collect"},

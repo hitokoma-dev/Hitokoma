@@ -205,6 +205,11 @@ func TestSetupAsksFirst(t *testing.T) {
 	if !strings.Contains(calls(), "claude mcp add") {
 		t.Errorf("-yes connects without asking: %q", calls())
 	}
+	// The preview runs page code on this machine: setup says how to turn it on, and never
+	// does, -yes or not.
+	if said := out.String(); !strings.Contains(said, "preview on -data-dir") || local.PreviewOn(dir) {
+		t.Errorf("the preview: on %v, said:\n%s", local.PreviewOn(dir), said)
+	}
 }
 
 // Claude Code won't add over an entry it has: the old one goes first. One that fails says

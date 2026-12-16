@@ -3,7 +3,7 @@
 // owner and answer.
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -131,6 +131,19 @@ test.describe("the skill's scripts", () => {
     expect(got.out).toContain(
       `"data":{"headline":"/ is 61% full, the fullest of 2 disks","disks":[{"used":61.0,"mount":"/"}`,
     );
+    // The preview is off on the test hub, as on every hub until its owner turns it on:
+    // the script says so, and how, and writes nothing.
+    const look = await run("hk.py", [
+      "view",
+      name,
+      "--width",
+      "phone",
+      "--out",
+      join(scratch, "seen"),
+    ]);
+    expect(look.code).toBe(1);
+    expect(look.err).toContain("hitokoma preview on");
+    expect(existsSync(join(scratch, "seen"))).toBe(false);
   });
 
   test("hk.py makes a page and sends its data, listen.py hears the owner, and the reply is stored", async () => {

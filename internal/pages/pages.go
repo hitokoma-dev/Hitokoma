@@ -62,6 +62,11 @@ type Service struct {
 	PublicURL string
 	// Log records what goes wrong in the background.
 	Log *slog.Logger
+	// Preview draws pages for view_page, and PreviewFile is the file whose presence says the
+	// owner allows it (internal/local.PreviewFile): looked for on every call, so turning it
+	// on or off takes effect at once. Either empty, view_page says how to turn it on.
+	Preview     Drawer
+	PreviewFile string
 
 	bellOnce sync.Once
 	bellV    *bell // wakes requests waiting for a page to change

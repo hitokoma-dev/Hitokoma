@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"strconv"
 
 	"github.com/hitokoma-dev/hitokoma/internal/pages"
 )
@@ -66,6 +67,38 @@ func (s *server) createPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) getPage(w http.ResponseWriter, r *http.Request) {
 	out, err := s.Pages.Get(r.Context(), r.PathValue("name"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// viewPage draws a page for its agent (pages.ViewPage). Drawing takes seconds, so the key
+// is checked again before the answer goes: one replaced meanwhile gets nothing.
+func (s *server) viewPage(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	in := pages.ViewIn{Name: r.PathValue("name"), Width: q.Get("width")}
+	for _, n := range []struct {
+		name string
+		to   *int
+	}{{"screen", &in.Screen}, {"screens", &in.Screens}} {
+		if v := q.Get(n.name); v != "" {
+			i, err := strconv.Atoi(v)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, n.name+" must be a whole number")
+				return
+			}
+			*n.to = i
+		}
+	}
+	out, err := s.Pages.ViewPage(r.Context(), in)
+	// Checked again whatever the drawing gave: a replaced key gets nothing of it.
+	if ok, kerr := s.Pages.Store.KeyValid(r.Context(), pages.BearerKey(r.Header.Get("Authorization"))); kerr != nil || !ok {
+		writeError(w, http.StatusUnauthorized, "the key this request came with was replaced while the page was drawn, "+
+			"so nothing is returned: send the hub's current key")
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -140,6 +173,7 @@ func (s *server) readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var in *pages.InputError
 	var bad *pages.DataError
+	var off *pages.PreviewError
 	switch {
 	case errors.Is(err, context.Canceled):
 		// The caller left before the answer: a tab reloaded or closed, or the hub is
@@ -156,6 +190,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, pages.ErrKitNotBuilt):
 		writeError(w, http.StatusServiceUnavailable, err.Error())
+	case errors.As(err, &off):
+		writeError(w, http.StatusServiceUnavailable, off.Msg)
 	default:
 		s.Log.Error("request failed", "route", route(r), "err", err)
 		writeError(w, http.StatusInternalServerError, "the hub hit an error; its log has the details")

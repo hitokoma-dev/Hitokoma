@@ -33,6 +33,23 @@ jobs:
       - if: runner.os != 'Linux'
         run: go test ./...
 
+  # The preview draws pages in Chrome, which GitHub's Ubuntu runners carry. Here a missing
+  # or broken browser fails the tests rather than skipping them, and the network block is
+  # shown to hold for addresses beyond the machine and for DNS, in a namespace of its own.
+  preview:
+    name: Preview, in Chrome
+    runs-on: ubuntu-latest
+    env:
+      HITOKOMA_PREVIEW_TESTS: required
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: google-chrome --version
+      - run: go test -race -count=1 ./internal/look/ ./internal/server/ ./internal/mcp/ ./cmd/hitokoma/
+      - run: scripts/preview-netns-test.sh
+
   checks:
     name: Lint, scripts, kit, licences, Python
     runs-on: ubuntu-latest

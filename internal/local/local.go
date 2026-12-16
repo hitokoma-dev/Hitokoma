@@ -23,6 +23,9 @@ const (
 	PIDFile = "pid"
 	// LogFile holds what a hub running in the background would have said at a terminal.
 	LogFile = "hub.log"
+	// PreviewFile is there while the owner lets agents see their pages drawn on this
+	// machine (`hitokoma preview on`). The hub looks for it on every view_page call.
+	PreviewFile = "preview"
 )
 
 // ErrNoKey means the data folder has no key file: the hub made its key before it kept
@@ -38,6 +41,24 @@ func WriteKey(dataDir, key string) error { return write(dataDir, KeyFile, key) }
 
 // WriteURL records where the hub listens on this machine.
 func WriteURL(dataDir, url string) error { return write(dataDir, URLFile, url) }
+
+// SetPreview turns the preview on or off for the hub whose data is in dataDir.
+func SetPreview(dataDir string, on bool) error {
+	if !on {
+		err := os.Remove(filepath.Join(dataDir, PreviewFile))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	return write(dataDir, PreviewFile, "on: agents may ask this hub to draw their pages (hitokoma preview off turns it off)")
+}
+
+// PreviewOn says whether the owner has turned the preview on.
+func PreviewOn(dataDir string) bool {
+	_, err := os.Stat(filepath.Join(dataDir, PreviewFile))
+	return err == nil
+}
 
 // WritePID records the running hub's process number.
 func WritePID(dataDir string, pid int) error { return write(dataDir, PIDFile, strconv.Itoa(pid)) }

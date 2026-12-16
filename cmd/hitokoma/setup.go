@@ -340,6 +340,11 @@ func (s setupRun) run() error {
 	} else {
 		s.say("\nYou can close this window: the hub keeps running.\n")
 	}
+	// Never turned on here, with -yes either: it runs page code on this machine, so it's
+	// the owner's own choice.
+	if !local.PreviewOn(s.dir) {
+		s.say("\n%s\n", previewLine(s.dir))
+	}
 	if name := program(); name != "hitokoma" && runtime.GOOS != "windows" {
 		s.say("To type hitokoma by name, add this line to ~/.zshrc, ~/.bashrc or the like:\n\n  export PATH=\"%s:$PATH\"\n",
 			filepath.Dir(strings.Trim(name, `"`)))

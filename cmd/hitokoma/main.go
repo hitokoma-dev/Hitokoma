@@ -25,6 +25,7 @@ import (
 	"github.com/hitokoma-dev/hitokoma/internal/kit"
 	"github.com/hitokoma-dev/hitokoma/internal/licenses"
 	"github.com/hitokoma-dev/hitokoma/internal/local"
+	"github.com/hitokoma-dev/hitokoma/internal/look"
 	"github.com/hitokoma-dev/hitokoma/internal/pages"
 	"github.com/hitokoma-dev/hitokoma/internal/server"
 	"github.com/hitokoma-dev/hitokoma/internal/store"
@@ -42,6 +43,7 @@ Commands:
   login     print a link that signs you in to the hub, once
   key       make a new key for your agents and print it (the old one stops working)
   logout    sign out everywhere, for a lost laptop
+  preview   let your agents see the pages they make (on, off or status)
   licenses  print the licences of the software and fonts hitokoma carries
   health    check that the hub on this machine answers (for container health checks)
   version   print the version
@@ -71,6 +73,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return key(args[1:], stdout, stderr)
 	case "logout":
 		return logout(args[1:], stdout, stderr)
+	case "preview":
+		return previewCommand(args[1:], stdout, stderr)
 	case "health":
 		return health(args[1:])
 	case "licenses", "licences":
@@ -160,13 +164,18 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	defer local.RemovePID(cfg.DataDir, os.Getpid())
 
 	svc := &pages.Service{Store: st, PublicURL: cfg.PublicURL, Log: log,
-		KeyFile: filepath.Join(cfg.DataDir, local.KeyFile)}
+		KeyFile:     filepath.Join(cfg.DataDir, local.KeyFile),
+		PreviewFile: filepath.Join(cfg.DataDir, local.PreviewFile)}
+	// The preview's browsers are stopped, and waited for, before the hub ends.
+	renderer := look.New()
+	defer renderer.Close()
 	k, err := kit.Load()
 	if err != nil {
 		log.Warn("pages are disabled", "err", err)
 		k = nil
 	} else {
 		svc.Compiler = compile.New(k.Exports())
+		svc.Preview = server.NewPreview(k, renderer)
 		svc.KitHash = pages.Marker(k.Hash())
 		// Before serving: a page compiled for another kit is compiled again, so an
 		// upgrade can't leave pages running code this hub's kit no longer fits.
@@ -197,6 +206,7 @@ func serve(args []string, stdout, stderr io.Writer) int {
 
 	// Requests waiting for a page to change end at once, so shutdown doesn't wait for them.
 	srv.RegisterOnShutdown(svc.CloseWaits)
+	srv.RegisterOnShutdown(renderer.Close)
 
 	errc := make(chan error, 1)
 	go func() {

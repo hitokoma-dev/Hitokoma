@@ -228,7 +228,7 @@ func TestReadOnlyTools(t *testing.T) {
 		}
 	}
 	sort.Strings(got)
-	if want := []string{"get_page", "list_pages", "page_guide"}; !slices.Equal(got, want) {
+	if want := []string{"get_page", "list_pages", "page_guide", "view_page"}; !slices.Equal(got, want) {
 		t.Errorf("read-only tools %v, want %v", got, want)
 	}
 }

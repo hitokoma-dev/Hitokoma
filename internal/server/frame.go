@@ -93,6 +93,13 @@ func (s *server) serveFrame(w http.ResponseWriter, r *http.Request, p store.Page
 		http.Error(w, "This hub was built without the page kit.", http.StatusServiceUnavailable)
 		return
 	}
+	writeFrame(w, r, p, s.Kit, s.PublicURL)
+}
+
+// writeFrame writes the sealed document as it is served from the address public: its
+// policy, import map and kit addresses all name it. The hub serves it at its own address,
+// and the preview (preview.go) at one of its own that exists only inside its browser.
+func writeFrame(w http.ResponseWriter, r *http.Request, p store.Page, k *kit.Kit, public string) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Referrer-Policy", "no-referrer")
@@ -101,12 +108,12 @@ func (s *server) serveFrame(w http.ResponseWriter, r *http.Request, p store.Page
 	h.Set("X-DNS-Prefetch-Control", "off")
 	h.Set("Content-Type", "text/html; charset=utf-8")
 
-	kitURL := s.PublicURL + "/kit/" + kit.Version
+	kitURL := public + "/kit/" + kit.Version
 	q := r.URL.Query()
 	// Two policies, and a browser enforces both (see kitScriptsOnly).
 	h.Add("Content-Security-Policy", kitScriptsOnly(kitURL))
 	if q.Get("g") != p.ID || q.Get("r") != strconv.Itoa(p.LayoutRev) {
-		h.Add("Content-Security-Policy", frameCSP(s.PublicURL, kitURL, scriptHash(staleJS)))
+		h.Add("Content-Security-Policy", frameCSP(public, kitURL, scriptHash(staleJS)))
 		_, _ = w.Write([]byte(staleDoc))
 		return
 	}
@@ -114,7 +121,7 @@ func (s *server) serveFrame(w http.ResponseWriter, r *http.Request, p store.Page
 	// kit may not have any more. None of it is served, to a tab opened before the upgrade
 	// either; the hub's own page says what's wrong (see pages.Recompile).
 	if p.CompileError != "" {
-		h.Add("Content-Security-Policy", frameCSP(s.PublicURL, kitURL))
+		h.Add("Content-Security-Policy", frameCSP(public, kitURL))
 		_, _ = w.Write([]byte(brokenDoc))
 		return
 	}
@@ -124,16 +131,16 @@ func (s *server) serveFrame(w http.ResponseWriter, r *http.Request, p store.Page
 	if !pages.IsStyle(style) {
 		style = pages.Styles[0]
 	}
-	importMap := s.Kit.ImportMap(s.PublicURL)
+	importMap := k.ImportMap(public)
 	pageJS := escapeScript(p.CompiledJS)
-	h.Add("Content-Security-Policy", frameCSP(s.PublicURL, kitURL, scriptHash(importMap), scriptHash(pageJS)))
+	h.Add("Content-Security-Policy", frameCSP(public, kitURL, scriptHash(importMap), scriptHash(pageJS)))
 	_ = frameTmpl.Execute(w, map[string]string{
 		"ImportMap": importMap,
 		"Kit":       kitURL,
-		"Theme":     s.Kit.Theme(),
+		"Theme":     k.Theme(),
 		"PageJS":    pageJS,
 		"Style":     style,
-		"Styles":    s.Kit.StylesURL(s.PublicURL),
+		"Styles":    k.StylesURL(public),
 	})
 }
 

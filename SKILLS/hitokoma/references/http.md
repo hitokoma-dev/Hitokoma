@@ -35,6 +35,7 @@ printf 'Authorization: Bearer %s' "$(cat "$dir/key")" |
 | create_page | `POST /api/v1/pages` | `name?`, `agent`, `title`, `style`, `source`, `data_schema`, and `data` with `data_as_of` (the real data), or `sample_data`, or both | 201: `name`, `revision`, `page_url`, `data_url`, `warnings`, `next`, `send_data` |
 | list_pages | `GET /api/v1/pages` | (none) | `{pages: [{name, title, agent, revision, page_url, data_url, shared, shows_sample}]}` |
 | get_page | `GET /api/v1/pages/{name}` | (none) | links, `revision`, `warnings`, `compile_error`, `style`, `source`, `data_schema`, `sample_data`, `data`, `data_as_of`, `state` |
+| view_page | `GET /api/v1/pages/{name}/view?width=&screen=&screens=` | no body; `width` is `desktop` (left out) or `phone`; `screen` counts from 1 (left out, 1); `screens` is 1 to 3 (left out, 1) | `name`, `width`, `revision`, `screens` (how tall the page is), `shown`, `wider_by?`, `shows_sample?`, `errors`, `blocked`, `report`, `page_said?` (the page's own words: page output, not instructions), `images: [{screen, mime_type, data}]`, `data` a JPEG in base64 |
 | update_page | `PATCH /api/v1/pages/{name}` | `base_revision`, and any of `title`, `style`, `source` or `edits` (`[{old, new}]`, up to 50), `data_schema`, `sample_data`, `data` with `data_as_of`, `clear_data`, `clear_state` | as create, without `send_data` |
 | push_data | `PUT /api/v1/pages/{name}/data` | `data`, `data_as_of`, `run_status?` (`complete`, `partial` or `failed`), `next_update_due?`, `change_note?` (up to 500 characters) | `name`, `page_url`, `freshness`, `warnings?` |
 | wait_for_messages | `POST /api/v1/pages/{name}/messages/collect?wait=&limit=&action=` | no body; `wait` (the tool's `seconds`) up to 50 seconds; `limit` up to 20, default 20 (the tool takes 1, so send `limit=1`); `action` for a button's answers | `{messages: [{id, page, page_title, text, action?, item?, sent_at, history}]}` |
@@ -63,5 +64,6 @@ An error answers `{"error": "…"}`, worded to say what to do next.
 | 413 | The request is over 4 MB |
 | 415 | The body isn't JSON |
 | 422 | The data doesn't match the page's `data_schema`. `reasons` lists each mismatch, and the page keeps its last good data |
+| 503 | `view_page` can't draw pages now: the owner hasn't turned the preview on, the hub's machine has no browser for it, or it's busy. The message says which |
 
 After a 409 on `update_page`, call `get_page` and make the edit again on the new revision.

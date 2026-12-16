@@ -102,6 +102,7 @@ func New(o Options) http.Handler {
 	mux.Handle("POST /api/v1/pages", s.agent(s.createPage))
 	mux.Handle("GET /api/v1/pages", s.agent(s.listPages))
 	mux.Handle("GET /api/v1/pages/{name}", s.agent(s.getPage))
+	mux.Handle("GET /api/v1/pages/{name}/view", s.agent(s.viewPage))
 	mux.Handle("PATCH /api/v1/pages/{name}", s.agent(s.updatePage))
 	mux.Handle("PUT /api/v1/pages/{name}/data", s.agent(s.pushData))
 	mux.Handle("POST /api/v1/pages/{name}/messages/collect", s.agent(s.collectMessages))
