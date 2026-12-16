@@ -7,6 +7,7 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -38,7 +39,9 @@ func TestThePreviewCommand(t *testing.T) {
 	if code, said, _ := runCmd("preview", "on", "-data-dir", dir); code != 0 || !strings.Contains(said, "is on") || !local.PreviewOn(dir) {
 		t.Errorf("on: %d %q", code, said)
 	}
-	if info, err := os.Stat(filepath.Join(dir, local.PreviewFile)); err != nil || info.Mode().Perm() != 0o600 {
+	// Windows keeps a file private by its folder, not by these permission bits.
+	if info, err := os.Stat(filepath.Join(dir, local.PreviewFile)); err != nil ||
+		(runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Errorf("the switch: %v, %v", info, err)
 	}
 	if code, said, _ := runCmd("preview", "status", "-data-dir", dir); code != 0 || !strings.Contains(said, "is on") {
