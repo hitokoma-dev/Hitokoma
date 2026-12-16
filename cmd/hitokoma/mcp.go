@@ -111,7 +111,7 @@ type hubLink struct {
 // direct reaches the hub without a proxy. Go leaves proxies out for this machine's own
 // addresses, but a hub bound to one of the machine's network addresses isn't one of
 // those, and a proxy named in the environment would be handed the key.
-var direct = func() http.RoundTripper {
+var direct = func() *http.Transport {
 	t := http.DefaultTransport.(*http.Transport).Clone()
 	t.Proxy = nil
 	return t
@@ -127,6 +127,11 @@ func (l *hubLink) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	r.Header.Set("Authorization", "Bearer "+key)
 	res, err := direct.RoundTrip(r)
+	if err != nil {
+		// The hub may have restarted. Discard other idle connections to the old
+		// process. A call may already have taken effect, so never replay it.
+		direct.CloseIdleConnections()
+	}
 	l.unreachable.Store(err != nil)
 	l.refused.Store(err == nil && res.StatusCode == http.StatusUnauthorized)
 	return res, err

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -105,6 +106,9 @@ func assistantAndWire(t *testing.T, dir string) (*sdk.ClientSession, *wire) {
 }
 
 func toolText(res *sdk.CallToolResult) string {
+	if res == nil {
+		return ""
+	}
 	var b strings.Builder
 	for _, c := range res.Content {
 		if tc, ok := c.(*sdk.TextContent); ok {
@@ -236,6 +240,62 @@ func TestAWaitOverStdio(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the wait wasn't woken")
+	}
+}
+
+// A wait and a tool call can leave two connections to the old hub. When one
+// breaks, the next call must start fresh even if the other still looks open.
+func TestHubLinkDropsStaleConnections(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/drop" {
+			panic(http.ErrAbortHandler)
+		}
+		_, _ = io.WriteString(w, "ok")
+	}))
+	defer srv.Close()
+	link := &hubLink{dir: t.TempDir(), key: "test"}
+	var reused atomic.Bool
+	ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) { reused.Store(info.Reused) },
+	})
+	post := func(path string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return link.RoundTrip(req)
+	}
+
+	// Hold the first response open until the second request has its own connection.
+	first, err := post("/wait")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Body.Close() }()
+	second, err := post("/call")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Body.Close() }()
+	for _, body := range []io.Reader{first.Body, second.Body} {
+		if _, err := io.Copy(io.Discard, body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if res, err := post("/drop"); err == nil {
+		_ = res.Body.Close()
+		t.Fatal("the interrupted call should fail")
+	}
+	if !reused.Load() {
+		t.Fatal("the interrupted call didn't use a pooled connection")
+	}
+	next, err := post("/next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = next.Body.Close() }()
+	if reused.Load() {
+		t.Error("the next call reused a connection from before the interruption")
 	}
 }
 
