@@ -4,7 +4,10 @@
 # Wait until docker ps shows (healthy) before requesting a sign-in link.
 #   docker exec hitokoma /hitokoma login
 #   claude mcp add -s user hitokoma -- docker exec -i hitokoma /hitokoma mcp
-FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
+
+# Docker Hub's Go image, through Google's mirror: the same digest, and GitHub's runners
+# reach it without the Docker Hub sign-in that Docker Hub refused on 16 December 2026.
+FROM --platform=$BUILDPLATFORM mirror.gcr.io/library/golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
