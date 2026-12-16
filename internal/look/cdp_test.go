@@ -36,9 +36,11 @@ func TestTheBrowsersReportsAreBounded(t *testing.T) {
 		}
 	}()
 	t.Cleanup(func() { _ = r.Close() }) // ends the browser's last write
+	// The wait only catches a queue that never fills: with the race detector on a slow
+	// machine, reading 64 events of 1 MB can take several seconds.
 	select {
 	case <-c.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(60 * time.Second):
 		t.Fatalf("after %d events of 1 MB, the connection is still open", sent.Load())
 	}
 	if _, err := c.next(t.Context()); !errors.Is(err, ErrTooBig) {
