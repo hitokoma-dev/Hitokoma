@@ -1,0 +1,53 @@
+{
+  "manifest_version": "0.3",
+  "name": "hitokoma",
+  "display_name": "Hitokoma",
+  "version": "0.0.0",
+  "description": "Create and update interactive pages on your own machine, then share them with a link.",
+  "long_description": "Hitokoma is a hub on your own machine where your assistant makes pages: dashboards, trackers, charts, small apps. It keeps them up to date with the data it sends, and you share a read-only link when you want to. Each page runs in a sealed frame that can show things and send nothing.\n\nThe first time it starts, the bundle starts a hub on this machine and opens its sign-in page in your browser. The hub keeps running after Claude quits; `hitokoma stop` stops it.",
+  "author": {
+    "name": "Hitokoma",
+    "url": "https://hitokoma.dev"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hitokoma-dev/Hitokoma"
+  },
+  "homepage": "https://hitokoma.dev",
+  "documentation": "https://github.com/hitokoma-dev/Hitokoma#readme",
+  "support": "https://github.com/hitokoma-dev/Hitokoma/issues",
+  "icon": "icon.png",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/launch.sh",
+    "mcp_config": {
+      "command": "/bin/sh",
+      "args": ["${__dirname}/server/launch.sh", "mcp", "-first-run"],
+      "platform_overrides": {
+        "win32": {
+          "command": "${__dirname}/server/windows/amd64/hitokoma.exe",
+          "args": ["mcp", "-first-run"]
+        }
+      }
+    }
+  },
+  "tools": [
+    { "name": "page_guide", "description": "Read how to write a page in one of the hub's styles." },
+    { "name": "create_page", "description": "Create a page, live at once at its link." },
+    { "name": "update_page", "description": "Change a page's source, data or schema." },
+    { "name": "push_data", "description": "Send the data a page shows from now on." },
+    { "name": "get_page", "description": "Read a page as it stands, with its data and links." },
+    {
+      "name": "view_page",
+      "description": "Look at a page as its owner sees it, when the preview is on."
+    },
+    { "name": "list_pages", "description": "List every page on the hub." },
+    { "name": "wait_for_messages", "description": "Collect what the owner wrote on a page." },
+    { "name": "reply", "description": "Answer the owner on the page." }
+  ],
+  "keywords": ["pages", "dashboards", "sharing", "self-hosted"],
+  "license": "Apache-2.0",
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"]
+  }
+}

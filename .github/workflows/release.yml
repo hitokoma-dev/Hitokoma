@@ -1,16 +1,22 @@
 name: Release
 
-# Runs when a version tag is pushed, and at no other time: pushing the tag is what
-# publishes a release.
+# Runs when a version tag is pushed: pushing the tag is what publishes a release. Run by
+# hand for a tag, it lists that release in the MCP Registry again and does nothing else.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release to list in the MCP Registry, as v0.4.0"
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Write access for this job alone: the release, the image, and the attestations.
     permissions:
@@ -40,6 +46,7 @@ jobs:
             dist/*.tar.gz
             dist/*.zip
             dist/checksums.txt
+            build/hitokoma-mcp.mcpb
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -71,3 +78,54 @@ jobs:
           subject-name: ghcr.io/hitokoma-dev/hitokoma
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
+
+  # The release's entry in the MCP Registry, pointing at its bundle. A job of its own, so
+  # that a failure here leaves the release as it is; run the workflow by hand for the tag
+  # to try again. A version the registry has can't be changed: a fix is a new release.
+  registry:
+    needs: release
+    if: >-
+      !cancelled() && (needs.release.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+      id-token: write
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.34/mcp-publisher_linux_amd64.tar.gz
+      PUBLISHER_SHA256: 30151c42b54148b753b35822aad96b3c408455adbd253a88a41acf94b00a8692
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      # The bundle the release carries, the one checksums.txt lists, and checksums.txt as
+      # this repository's release workflow built it.
+      - name: The release's bundle, checked
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "$TAG isn't a release tag such as v0.4.0" >&2; exit 1 ;; esac
+          gh release download "$TAG" --pattern hitokoma-mcp.mcpb --pattern checksums.txt --dir release
+          (cd release && grep ' hitokoma-mcp.mcpb$' checksums.txt | sha256sum -c -)
+          gh attestation verify release/checksums.txt --repo "$GITHUB_REPOSITORY"
+      - name: server.json for this release
+        run: |
+          base="https://github.com/$GITHUB_REPOSITORY"
+          jq --arg version "${TAG#v}" \
+            --arg bundle "$base/releases/download/$TAG/hitokoma-mcp.mcpb" \
+            --arg sum "$(sha256sum release/hitokoma-mcp.mcpb | cut -d' ' -f1)" \
+            --arg icon "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$TAG/packaging/mcpb/icon.png" \
+            '.version = $version | .packages[0].identifier = $bundle | .packages[0].fileSha256 = $sum | .icons[0].src = $icon' \
+            server.json > release/server.json
+          cat release/server.json
+      - name: Publish
+        run: |
+          curl -fsSLo publisher.tar.gz "$PUBLISHER"
+          echo "$PUBLISHER_SHA256  publisher.tar.gz" | sha256sum -c -
+          tar -xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate release/server.json
+          ./mcp-publisher login github-oidc
+          # Run again, it accepts the version it published the first time.
+          ./mcp-publisher publish --skip-existing release/server.json

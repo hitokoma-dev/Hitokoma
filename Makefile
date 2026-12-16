@@ -11,7 +11,7 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
 GORELEASER := github.com/goreleaser/goreleaser/v2@v2.20.3
 
-.PHONY: notices notices-check build setup kit kit-check test example e2e screenshot lint snapshot clean
+.PHONY: notices notices-check build setup kit kit-check test example e2e screenshot lint snapshot mcpb clean
 
 # The hub: one static binary. It needs only Go: the page kit's built files are committed
 # in internal/kit/dist.
@@ -71,9 +71,16 @@ lint:
 example:
 	uv run --locked --directory examples/incident-tracker --group dev --group pydantic-ai pytest -q
 
-# The files a release would hold, in dist/, built here and published nowhere.
+# The files a release would hold, in dist/, built here and published nowhere. The MCP
+# bundle is in build/.
 snapshot:
 	$(GO) run $(GORELEASER) release --snapshot --clean --skip=publish
 
+# The MCP bundle alone, in build/hitokoma-mcp.mcpb, checked with the MCPB tool.
+mcpb:
+	GO=$(GO) $(GO) run ./packaging/mcpb -version 0.0.0-dev -commit $(COMMIT)
+	cd build && rm -rf check && mkdir check && cd check && unzip -q ../hitokoma-mcp.mcpb && \
+		npx --yes @anthropic-ai/mcpb@2.1.2 validate manifest.json
+
 clean:
-	rm -rf bin dist kit/.gen
+	rm -rf bin build dist kit/.gen

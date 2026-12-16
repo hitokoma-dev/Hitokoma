@@ -54,6 +54,10 @@ On Windows, use PowerShell.
 irm https://hitokoma.dev/start.ps1 | iex
 ```
 
+For Claude Desktop, you can open the [bundle](https://github.com/hitokoma-dev/Hitokoma/releases/latest/download/hitokoma-mcp.mcpb) instead.
+Claude Desktop asks before installing it. The first time it starts, it starts the hub and
+opens the sign-in page.
+
 The installer runs `hitokoma setup`. It starts the hub in the background and asks
 before connecting the assistants it finds. It looks for Claude Code, Codex,
 Antigravity, Grok Build, VS Code and Cursor, then asks before adding
@@ -124,6 +128,7 @@ As of December 2026:
 | Assistant | Connects with | The skill | Answers you on the page | Headless runs |
 | --- | --- | --- | --- | --- |
 | Claude Code | `hitokoma setup` | added by setup | wakes when you write, once you approve a subscription ([beta](#wake-claude-code-when-you-write)) | `claude -p --allowedTools 'mcp__hitokoma'` |
+| Claude Desktop | the [bundle](https://github.com/hitokoma-dev/Hitokoma/releases/latest/download/hitokoma-mcp.mcpb) | — | when you next ask it | — |
 | Codex | `hitokoma setup` | added by setup | when you next ask it | `codex exec -c mcp_servers.hitokoma.default_tools_approval_mode="approve"`, with `--skip-git-repo-check` outside a Git repository |
 | Antigravity, Grok Build, VS Code, Cursor | `hitokoma setup`; Cursor, and VS Code on Windows, ask you to confirm | added by setup | when you next ask it | each has its own approval setting |
 | ChatGPT, Claude, Gemini, Grok and Grok Bot on the web | a public HTTPS address and OAuth ([guide](docs/cloud.md)) | — | when you next ask it in the app | — |
@@ -346,6 +351,10 @@ start the local hub. To bring back a hub with a public address, run the same
 - Messages can be delivered more than once. Make action handlers safe to retry.
 - On a shared machine use `-no-open` to keep the one-time login link out of
   the browser launch arguments.
+- The Claude Desktop bundle carries its own copy of the program and uses the same
+  `~/.hitokoma`. Its hub keeps running after Claude quits: `hitokoma stop` stops it.
+  Its macOS program isn't signed with an Apple Developer ID; if macOS won't run it, use
+  the installer.
 
 ## Develop
 

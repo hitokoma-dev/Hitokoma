@@ -23,6 +23,10 @@ No hub installed yet? Install it first: https://hitokoma.dev/llms.txt says how.
 - **Claude Code, Codex, Antigravity, Grok Build, VS Code or Cursor,** with a native
   install: run `hitokoma setup`. It starts the hub if needed, connects the ones it finds
   and adds this skill. Add `-yes` only once the owner has agreed, since it then asks nobody.
+- **Claude Desktop:** the owner opens the bundle, https://github.com/hitokoma-dev/Hitokoma/releases/latest/download/hitokoma-mcp.mcpb,
+  and Claude Desktop asks before installing it. The first time it starts, it starts a hub
+  if none has run on this machine and opens the sign-in page. With a hub installed
+  already, it connects to that one.
 - **With Docker,** or any other app: add the server command to the app's MCP settings,
   and the skill with `npx skills add -g hitokoma-dev/Hitokoma`.
   - Claude Code: `claude mcp add -s user hitokoma -- <server command>`.

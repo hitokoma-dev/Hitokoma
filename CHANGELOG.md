@@ -8,6 +8,8 @@
 - [docs/cloud.md](docs/cloud.md) guides connecting ChatGPT, Claude, Gemini and Grok.
 - The skill knows the event. Run `hitokoma setup` again to update its copies.
 - Assistants show Hitokoma's name and icon, and each tool says whether it only reads or replaces something.
+- Claude Desktop installs Hitokoma from one file, `hitokoma-mcp.mcpb`, attached to each
+  release. Hitokoma is listed in the MCP Registry as `io.github.hitokoma-dev/hitokoma`.
 - MCP library 1.9.1.
 
 ## 0.3.0 - 2026-12-16

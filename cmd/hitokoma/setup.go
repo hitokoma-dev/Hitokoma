@@ -547,11 +547,11 @@ func (s setupRun) signIn(st *store.Store, public string) error {
 		s.say("\nTo sign in, the hub's owner runs: %s\n", login)
 		return nil
 	}
-	token, err := st.NewSignInLink(context.Background(), config.SignInLinkTTL)
+	opened, err := openSignIn(st, public)
 	if err != nil {
-		return fmt.Errorf("make a sign-in link: %w", err)
+		return err
 	}
-	if openBrowser(signInURL(public, token)) != nil {
+	if !opened {
 		s.say("\nTo sign in, run: %s\n", login)
 		return nil
 	}

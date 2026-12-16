@@ -38,6 +38,9 @@ func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stder
 		fs.PrintDefaults()
 	}
 	dataDir := config.DataDirFlag(fs, os.Getenv)
+	firstRun := fs.Bool("first-run", false, "set a hub up if none has ever run in the data folder: start it, and open "+
+		"its sign-in page in the browser once (env HITOKOMA_NO_OPEN: don't). For an assistant that installs "+
+		"Hitokoma itself, such as Claude Desktop from the bundle")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -50,6 +53,12 @@ func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stder
 		return 2
 	}
 	hub, err := local.Read(dir)
+	if errors.Is(err, local.ErrNoURL) && *firstRun {
+		var set bool
+		if hub, set, err = setUpFirst(dir, stderr); err == nil && !set {
+			err = local.ErrNoURL
+		}
+	}
 	switch {
 	case errors.Is(err, local.ErrNoURL):
 		_, _ = fmt.Fprintf(stderr, "No hub has run on %s.\nStart the hub first (hitokoma setup), or point at its data with -data-dir.\n", dir)

@@ -3,6 +3,12 @@
 version: 2
 project_name: hitokoma
 
+# The MCP bundle, built first: GoReleaser makes zips and tarballs, not bundles. The
+# release carries it, and checksums.txt lists it.
+before:
+  hooks:
+    - go run ./packaging/mcpb -version {{ .Version }} -commit {{ .ShortCommit }} -out build/hitokoma-mcp.mcpb
+
 builds:
   - main: ./cmd/hitokoma
     binary: hitokoma
@@ -31,12 +37,15 @@ archives:
 
 checksum:
   name_template: checksums.txt
+  extra_files:
+    - glob: build/hitokoma-mcp.mcpb
 
 release:
   # The installers travel with the release they install.
   extra_files:
     - glob: install.sh
     - glob: install.ps1
+    - glob: build/hitokoma-mcp.mcpb
 
 changelog:
   sort: asc

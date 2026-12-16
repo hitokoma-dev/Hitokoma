@@ -156,6 +156,59 @@ jobs:
         if: runner.os == 'Linux'
         run: HITOKOMA_BIN="$RUNNER_TEMP/bin/hitokoma" make example
 
+  # The MCP bundle, built once as a release builds it and checked with the MCPB tool, then
+  # started on each system the way Claude Desktop starts it.
+  bundle:
+    name: MCP bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+      - run: make mcpb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcp-bundle
+          path: build/hitokoma-mcp.mcpb
+          retention-days: 7
+
+  bundle-runs:
+    name: MCP bundle on ${{ matrix.os }}
+    needs: bundle
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mcp-bundle
+          path: bundle
+      # Unpacked with no execute bit, started from the manifest's command line, in a home
+      # folder no hub has run in: the first start sets a hub up, the second connects.
+      - run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/bundle-check.py bundle/hitokoma-mcp.mcpb
+        shell: bash
+      # What macOS makes of the program if the client marks what it unpacks as downloaded.
+      # Recorded, not checked: the program isn't signed with an Apple Developer ID.
+      - name: Gatekeeper's verdict, for the record
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        run: |
+          mkdir unpacked && cd unpacked && unzip -q ../bundle/hitokoma-mcp.mcpb
+          arch=$( [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && echo arm64 || echo amd64 )
+          program=server/darwin/$arch/hitokoma
+          codesign -dv "$program" 2>&1 | head -5 || true
+          spctl --status || true
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Claude;" "$program"
+          spctl -a -t exec -vv "$program" 2>&1 || true
+          chmod u+x "$program" && "$program" version 2>&1 || echo "a marked program didn't run"
+
   image:
     name: Docker image
     runs-on: ubuntu-latest

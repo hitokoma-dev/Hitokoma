@@ -3,6 +3,7 @@
 
 # Go
 /bin/
+/build/
 /dist/
 *.test
 coverage.out

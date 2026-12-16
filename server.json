@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.hitokoma-dev/hitokoma",
+  "title": "Hitokoma",
+  "description": "Create and update interactive pages on your own machine, then share them with a link.",
+  "version": "0.0.0",
+  "websiteUrl": "https://hitokoma.dev",
+  "repository": {
+    "url": "https://github.com/hitokoma-dev/Hitokoma",
+    "source": "github",
+    "id": "1499124710"
+  },
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/hitokoma-dev/Hitokoma/v0.0.0/packaging/mcpb/icon.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/hitokoma-dev/Hitokoma/releases/download/v0.0.0/hitokoma-mcp.mcpb",
+      "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}
