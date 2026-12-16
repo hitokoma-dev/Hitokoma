@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 - 2026-12-16
+
+- `hitokoma setup` offers to add the [Hitokoma skill](SKILLS/hitokoma) to the assistants it finds.
+- Running setup again updates the copies it added. Other copies are left alone.
+- With Docker: `npx skills add -g hitokoma-dev/Hitokoma`.
+
+## 0.1.0 - 2026-12-16
 
 ### Initial release
 
