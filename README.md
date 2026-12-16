@@ -44,7 +44,8 @@ irm https://hitokoma.dev/start.ps1 | iex
 
 The installer runs `hitokoma setup`. It starts the hub in the background and asks
 before connecting the assistants it finds. It looks for Claude Code, Codex,
-Antigravity, Grok Build, VS Code and Cursor. To choose individual assistants,
+Antigravity, Grok Build, VS Code and Cursor, then asks before adding
+[the skill](#the-skill) to the ones without it. To choose individual assistants,
 answer **no** and follow the instructions it prints.
 
 In the browser, click **Sign in**. If no window opens, run the login command
@@ -53,7 +54,7 @@ shown in the terminal. Reopen your assistant in a Git repository and ask it for 
 > Make me a Hitokoma page of this week's commits.
 
 Open the link your assistant gives you. You can close the terminal.
-To connect an assistant you install later, run `hitokoma setup` again.
+To connect an assistant you install later, or to update the skill, run `hitokoma setup` again.
 Use `~/.local/bin/hitokoma setup` if your shell cannot find the command.
 
 [Build from source](CONTRIBUTING.md#build-the-hub) ·
@@ -227,11 +228,17 @@ to disconnect it, even if you have already removed the connector in the client.
 [`SKILLS/hitokoma`](SKILLS/hitokoma) shows an assistant how to make a page, respond to
 warnings and answer the owner. It includes two Python scripts for use without MCP.
 
+`hitokoma setup` adds it, once you agree, for the assistants it finds without it: in
+`~/.claude/skills` for Claude Code, `~/.cursor/skills` for Cursor, and `~/.agents/skills`,
+which the others read. Run setup again to bring its copies up to date. A copy you put
+there yourself stays as it is, and setup adds none where it would take that copy's place.
+With Docker, or for another assistant:
+
 ```sh
-npx skills add hitokoma-dev/Hitokoma
+npx skills add -g hitokoma-dev/Hitokoma
 ```
 
-Or copy the folder into `~/.claude/skills/` or `~/.codex/skills/`. For pydantic-ai,
+Or copy the folder into `~/.claude/skills/` or `~/.agents/skills/`. For pydantic-ai,
 LangChain and the Claude Agent SDK, see
 [`references/frameworks.md`](SKILLS/hitokoma/references/frameworks.md).
 
@@ -250,7 +257,7 @@ does the same under its default permissions. Add `--allowedTools 'mcp__hitokoma'
 | Command | Does |
 | --- | --- |
 | `hitokoma` | Runs the hub at `http://127.0.0.1:8080` with options `-addr`, `-public-url`, `-data-dir`, `-no-open` |
-| `hitokoma setup` | Runs the hub in the background and asks before connecting local assistants |
+| `hitokoma setup` | Runs the hub in the background and asks before connecting local assistants and adding the skill |
 | `hitokoma stop` | Stops the hub. Pages and share links are unavailable until it starts again |
 | `hitokoma mcp` | Connects a local assistant over standard input and output. Starts the local hub if needed |
 | `hitokoma login` | Prints a link that signs you in, once |

@@ -56,7 +56,7 @@ screenshot: build
 	HITOKOMA_SHOT="$(CURDIR)/docs/img" npm test -w e2e -- --project chromium -g "the example agent"
 
 lint:
-	@out="$$($(GOFMT) -l cmd internal)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
+	@out="$$($(GOFMT) -l cmd internal skill.go)"; if [ -n "$$out" ]; then echo "gofmt needed:"; echo "$$out"; exit 1; fi
 	$(GO) vet ./...
 	$(GO) run $(GOLANGCI_LINT) run
 	$(GO) run $(GOVULNCHECK) ./...

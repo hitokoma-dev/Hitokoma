@@ -36,7 +36,7 @@ const usage = `Usage: hitokoma [command] [flags]
 With no command, hitokoma runs the hub (hitokoma -h for its flags).
 
 Commands:
-  setup     start the hub in the background and connect the assistants on this machine
+  setup     start the hub in the background, connect the assistants here, add the skill
   stop      stop the hub
   mcp       speak MCP for an assistant, which starts it
   login     print a link that signs you in to the hub, once

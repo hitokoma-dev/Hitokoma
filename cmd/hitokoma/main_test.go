@@ -26,7 +26,20 @@ func TestMain(m *testing.M) {
 		os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	program = func() string { return "hitokoma" }
-	os.Exit(m.Run())
+	// Setup writes the skill into the assistants' folders under the home folder: in a
+	// test, never the real ones.
+	home, err := os.MkdirTemp("", "hitokoma-home")
+	if err != nil {
+		panic(err)
+	}
+	for name, value := range map[string]string{"HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": "", "CODEX_HOME": "", "GROK_HOME": ""} {
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
 }
 
 // A command names this program as PATH finds it, so a line copied from it runs this

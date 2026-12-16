@@ -8,6 +8,8 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
+COPY skill.go ./
+COPY SKILLS SKILLS
 COPY cmd cmd
 COPY internal internal
 ARG TARGETOS TARGETARCH

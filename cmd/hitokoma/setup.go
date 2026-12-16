@@ -1,8 +1,8 @@
 package main
 
 // `hitokoma setup`: from a fresh install to an assistant that can make a page. It starts
-// the hub in the background, connects the assistants it finds here once the owner agrees,
-// and signs the owner in. Running it again is safe, and is how to connect one installed
+// the hub in the background, connects the assistants it finds here and gives them the
+// skill once the owner agrees, and signs the owner in. Running it again is safe, and is how to connect one installed
 // later.
 
 import (
@@ -20,6 +20,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,11 @@ type client struct {
 	json bool
 	// link opens the client at a screen where the owner confirms, in place of a command.
 	link func(server []string) string
+	// skills are the folders of skills it reads, under the home folder. Setup adds the
+	// skill in the first, ~/.agents/skills where it reads that, since most of them do,
+	// unless an assistant that has the skill reads that folder too: it might then see the
+	// new copy in place of its own.
+	skills func(home string) []string
 }
 
 // applications is where macOS keeps its apps. A variable, so tests find none of the real ones.
@@ -50,7 +56,10 @@ var applications = "/Applications"
 
 func clients() []client {
 	vscode := client{name: "VS Code", program: "code", add: []string{"--add-mcp"}, json: true,
-		app: "Visual Studio Code.app/Contents/Resources/app/bin/code"}
+		app: "Visual Studio Code.app/Contents/Resources/app/bin/code",
+		skills: func(home string) []string {
+			return []string{agentsSkills(home), filepath.Join(home, ".copilot", "skills"), filepath.Join(home, ".claude", "skills")}
+		}}
 	if runtime.GOOS == "windows" {
 		// There `code` is a batch file, which doesn't pass JSON's quotes on.
 		vscode.link = func(server []string) string {
@@ -59,16 +68,25 @@ func clients() []client {
 	}
 	return []client{
 		{name: "Claude Code", program: "claude", add: []string{"mcp", "add", "-s", "user", "hitokoma", "--"},
-			remove: []string{"mcp", "remove", "-s", "user", "hitokoma"}},
-		{name: "Codex", program: "codex", add: []string{"mcp", "add", "hitokoma", "--"}},
-		{name: "Antigravity", program: "agy", add: []string{"mcp", "add", "hitokoma", "--"}},
-		{name: "Grok Build", program: "grok", add: []string{"mcp", "add", "hitokoma", "--"}},
+			remove: []string{"mcp", "remove", "-s", "user", "hitokoma"},
+			skills: func(home string) []string { return []string{claudeSkills(home)} }},
+		{name: "Codex", program: "codex", add: []string{"mcp", "add", "hitokoma", "--"},
+			skills: func(home string) []string { return []string{agentsSkills(home), codexSkills(home)} }},
+		{name: "Antigravity", program: "agy", add: []string{"mcp", "add", "hitokoma", "--"},
+			skills: func(home string) []string {
+				return []string{agentsSkills(home), filepath.Join(home, ".gemini", "config", "skills"), filepath.Join(home, ".gemini", "skills")}
+			}},
+		{name: "Grok Build", program: "grok", add: []string{"mcp", "add", "hitokoma", "--"},
+			skills: func(home string) []string {
+				return []string{agentsSkills(home), grokSkills(home), filepath.Join(home, ".claude", "skills"), filepath.Join(home, ".cursor", "skills")}
+			}},
 		vscode,
 		{name: "Cursor", program: "cursor", app: "Cursor.app/Contents/Resources/app/bin/cursor",
 			link: func(server []string) string {
 				config := base64.StdEncoding.EncodeToString([]byte(serverJSON("", server)))
 				return "cursor://anysphere.cursor-deeplink/mcp/install?name=hitokoma&config=" + url.QueryEscape(config)
-			}},
+			},
+			skills: func(home string) []string { return []string{filepath.Join(home, ".cursor", "skills")} }},
 	}
 }
 
@@ -186,15 +204,16 @@ func setup(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		_, _ = fmt.Fprint(stderr, "Usage: hitokoma setup [flags]\n\nStarts the hub in the background, connects the assistants on this machine\n"+
-			"once you agree, and opens the sign-in. Run it again to connect one you installed later.\n"+
+		_, _ = fmt.Fprint(stderr, "Usage: hitokoma setup [flags]\n\nStarts the hub in the background, connects the assistants on this machine and gives\n"+
+			"them the Hitokoma skill once you agree, then opens the sign-in. Run it again to connect\n"+
+			"one you installed later, or to bring the skill up to date.\n"+
 			"With -public-url, the hub answers at that https address too, from a tunnel or proxy.\n\nFlags:\n")
 		fs.PrintDefaults()
 	}
 	addr := fs.String("addr", os.Getenv("HITOKOMA_ADDR"), "address for the hub to listen on; default 127.0.0.1:8080, or where it last did (env HITOKOMA_ADDR)")
 	dataDir := config.DataDirFlag(fs, os.Getenv)
 	noOpen := fs.Bool("no-open", os.Getenv("HITOKOMA_NO_OPEN") != "", "don't open the sign-in link in a browser (env HITOKOMA_NO_OPEN)")
-	yes := fs.Bool("yes", false, "connect every assistant found, without asking")
+	yes := fs.Bool("yes", false, "connect every assistant found and add the skill, without asking")
 	public := fs.String("public-url", "", "the https address a tunnel or proxy gives the hub, such as https://pages.example.com;\n"+
 		"the hub still listens on this machine alone")
 	if err := fs.Parse(args); err != nil {
@@ -286,6 +305,8 @@ type setupRun struct {
 	owner    io.Reader // where the owner answers, or nil when nobody can
 	yes      bool
 	noOpen   bool
+	// answers reads owner: one reader for every question, so none takes another's answer.
+	answers *bufio.Reader
 }
 
 func (s setupRun) say(format string, a ...any) { _, _ = fmt.Fprintf(s.out, format, a...) }
@@ -301,10 +322,15 @@ func (s setupRun) run() error {
 		return err
 	}
 	s.say("\nHitokoma is running at %s\n", public)
-	connected, err := s.connect()
+	if s.owner != nil {
+		s.answers = bufio.NewReader(s.owner)
+	}
+	found := assistants()
+	connected, err := s.connect(found)
 	if err != nil {
 		return err
 	}
+	s.skill(found)
 	if err := s.signIn(st, public); err != nil {
 		return err
 	}
@@ -322,31 +348,44 @@ func (s setupRun) run() error {
 	return nil
 }
 
+// here is a client on this machine, with its command as find gave it.
+type here struct {
+	client
+	path string
+}
+
+// assistants are the clients on this machine.
+func assistants() []here {
+	var found []here
+	for _, c := range clients() {
+		if path := c.find(); path != "" {
+			found = append(found, here{c, path})
+		}
+	}
+	return found
+}
+
 // connect adds the hub to the assistants found here, if the owner says so. It reports
 // whether any took it.
-func (s setupRun) connect() (bool, error) {
+func (s setupRun) connect(found []here) (bool, error) {
 	server, err := hubCommand(s.dir)
 	if err != nil {
 		return false, err
 	}
-	type here struct {
-		client
-		path string
-	}
-	var found []here
 	var names []string
-	for _, c := range clients() {
-		if path := c.find(); path != "" {
-			found = append(found, here{c, path})
-			names = append(names, c.name)
-		}
+	for _, c := range found {
+		names = append(names, c.name)
 	}
 	if len(found) == 0 {
 		s.say("\nNo assistant found here. Install one and run %s again, or have any app\nthat speaks MCP over stdio run:\n\n  %s\n",
 			command(s.dir, "setup"), shellLine(server))
 		return false, nil
 	}
-	if !s.yes && !s.agrees(names) {
+	them := "them"
+	if len(names) == 1 {
+		them = "it"
+	}
+	if !s.yes && !s.agrees(fmt.Sprintf("Found %s. Connect %s?", list(names), them)) {
 		s.say("\nNothing was connected. To do it yourself:\n\n")
 		for _, c := range found {
 			s.say("  %s\n    %s\n", c.name, c.byHand(server))
@@ -370,17 +409,14 @@ func (s setupRun) connect() (bool, error) {
 	return connected, nil
 }
 
-// agrees asks the owner once, for all of them. Nobody to ask is a no.
-func (s setupRun) agrees(names []string) bool {
-	if s.owner == nil {
+// agrees asks the owner a question, once for all the assistants it names. Nobody to ask
+// is a no.
+func (s setupRun) agrees(question string) bool {
+	if s.answers == nil {
 		return false
 	}
-	them := "them"
-	if len(names) == 1 {
-		them = "it"
-	}
-	s.say("\nFound %s. Connect %s? [Y/n] ", list(names), them)
-	line, err := bufio.NewReader(s.owner).ReadString('\n')
+	s.say("\n%s [Y/n] ", question)
+	line, err := s.answers.ReadString('\n')
 	if err != nil {
 		s.say("\n")
 		return false
@@ -390,6 +426,99 @@ func (s setupRun) agrees(names []string) bool {
 		return true
 	}
 	return false
+}
+
+// skill gives the skill to the assistants found here that have none, once the owner
+// agrees, and brings the copies setup made before up to date. An assistant has it when a
+// folder it reads holds one, whoever put it there, and a copy added for one serves every
+// other that reads its folder. A new copy goes where no assistant that has one reads it.
+// It never fails setup: what it can't do, it says.
+func (s setupRun) skill(found []here) {
+	if len(found) == 0 {
+		return
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		s.say("\nNo home folder to add the skill in. To add it: %s\n", skillLater)
+		return
+	}
+	var (
+		lacking []string            // the assistants with none
+		add     []string            // the folders to add it in
+		setups  []string            // the folders with a copy setup made
+		owners  []string            // the folders with the owner's copy
+		notes   = map[string]note{} // the setup copies' notes
+		looked  = map[string]copyKind{}
+		adding  = map[string]bool{}
+	)
+	has := map[string]bool{} // the assistants with a copy, by name
+	for _, c := range found {
+		for _, folder := range c.skills(home) {
+			kind, seen := looked[folder]
+			if !seen {
+				recoverSkill(folder)
+				var n note
+				kind, n = skillIn(folder)
+				looked[folder] = kind
+				switch kind {
+				case setupsCopy:
+					setups, notes[folder] = append(setups, folder), n
+				case ownersCopy:
+					owners = append(owners, folder)
+				}
+			}
+			has[c.name] = has[c.name] || kind != noCopy
+		}
+	}
+	readByOneWithIt := func(folder string) bool {
+		return slices.ContainsFunc(found, func(c here) bool { return has[c.name] && slices.Contains(c.skills(home), folder) })
+	}
+	for _, c := range found {
+		if has[c.name] {
+			continue
+		}
+		lacking = append(lacking, c.name)
+		folders := c.skills(home)
+		if slices.ContainsFunc(folders, func(f string) bool { return adding[f] }) {
+			continue // a copy added for another serves it
+		}
+		folder := folders[0]
+		if i := slices.IndexFunc(folders, func(f string) bool { return !readByOneWithIt(f) }); i >= 0 {
+			folder = folders[i]
+		}
+		adding[folder] = true
+		add = append(add, folder)
+	}
+	declined := len(lacking) > 0 && !s.yes && !s.agrees("Add the Hitokoma skill for "+list(lacking)+"?")
+	if declined {
+		add = nil
+	}
+	if len(add)+len(setups)+len(owners) > 0 {
+		s.say("\n")
+	}
+	line := func(format string, a ...any) { s.say("  %-12s "+format+"\n", append([]any{"Skill"}, a...)...) }
+	for _, folder := range add {
+		if err := putSkill(folder); err != nil {
+			line("not added in %s: %v", shown(folder, home), err)
+		} else {
+			line("added in %s", shown(folder, home))
+		}
+	}
+	for _, folder := range setups {
+		if current(notes[folder]) {
+			line("up to date in %s", shown(folder, home))
+		} else if err := putSkill(folder); err != nil {
+			line("not brought up to date in %s: %v", shown(folder, home), err)
+		} else {
+			line("brought up to date in %s", shown(folder, home))
+		}
+	}
+	for _, folder := range owners {
+		line("left as it is in %s: setup didn't put it there", shown(folder, home))
+	}
+	if declined {
+		s.say("\nTo add the skill later: %s\n", skillLater)
+	}
 }
 
 // list joins names as a sentence does: one, one and two, or one, two and three.

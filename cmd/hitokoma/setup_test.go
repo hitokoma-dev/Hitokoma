@@ -62,12 +62,14 @@ func browser(t *testing.T) *[]string {
 }
 
 // standIns puts programs of the clients' names on PATH, alone there. Each writes down how
-// it was called, and runs the given lines of shell after that.
+// it was called, and runs the given lines of shell after that. The test gets a home folder
+// of its own, for the skill.
 func standIns(t *testing.T, programs map[string]string) (calls func() string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-ins are shell scripts")
 	}
+	ownHome(t)
 	bin := t.TempDir()
 	log := filepath.Join(bin, "calls")
 	for name, then := range programs {
@@ -101,7 +103,7 @@ func TestSetupFromNothing(t *testing.T) {
 	}
 	self, _ := os.Executable()
 	var out bytes.Buffer
-	s := setupRun{dir: dir, out: &out, terminal: true, owner: strings.NewReader("\n")}
+	s := setupRun{dir: dir, out: &out, terminal: true, owner: strings.NewReader("\n\n")}
 	if err := s.run(); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +118,8 @@ func TestSetupFromNothing(t *testing.T) {
 			t.Errorf("expected the call %q in:\n%s", want, calls())
 		}
 	}
-	for _, want := range []string{"running at http://" + addr, "Found Claude Code, Codex and VS Code. Connect them? [Y/n]", "Make me a Hitokoma page"} {
+	for _, want := range []string{"running at http://" + addr, "Found Claude Code, Codex and VS Code. Connect them? [Y/n]",
+		"Add the Hitokoma skill for Claude Code, Codex and VS Code? [Y/n]", "Skill        added in ~/.agents/skills", "Make me a Hitokoma page"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("setup should say %q:\n%s", want, said)
 		}

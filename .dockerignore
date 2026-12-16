@@ -1,7 +1,9 @@
-# The image is built from Go sources alone.
+# The image is built from Go sources alone, and the skill they carry.
 *
 !go.mod
 !go.sum
 !cmd
+!skill.go
+!SKILLS
 !internal
 !LICENSE

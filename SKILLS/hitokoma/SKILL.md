@@ -27,9 +27,10 @@ agents usually make.
   `references/http.md`.
 - **No hub running?** Run `hitokoma setup`. It starts the hub in the background and prints
   how to connect each assistant on this machine; with `-yes`, which needs the owner's word,
-  it connects them. The owner signs in by running `hitokoma login` in their own terminal,
-  not through you. It prints a sign-in link that works once, a credential that doesn't
-  belong in your conversation. A connected assistant starts the hub by itself from then on.
+  it connects them and adds this skill where they read skills. The owner signs in by
+  running `hitokoma login` in their own terminal, not through you. It prints a sign-in
+  link that works once, a credential that doesn't belong in your conversation. A connected
+  assistant starts the hub by itself from then on.
 - **Asked to connect an app,** such as ChatGPT, Claude.ai or Cursor: follow
   `references/connect.md`.
 - **Headless,** the hub's tools are refused unless allowed:
