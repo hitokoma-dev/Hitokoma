@@ -89,7 +89,7 @@ func assistantAndWire(t *testing.T, dir string) (*sdk.ClientSession, *wire) {
 	var stderr bytes.Buffer
 	go func() { done <- mcpCommand([]string{"-data-dir", dir}, toCmd, fromCmd, &stderr) }()
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "assistant", Version: "0"}, nil).
-		Connect(t.Context(), &sdk.IOTransport{Reader: toAssistant, Writer: fromAssistant}, nil)
+		Connect(t.Context(), &sdk.IOTransport{Reader: toAssistant, Writer: fromAssistant, MaxLineLength: -1}, nil)
 	if err != nil {
 		t.Fatalf("connect over stdio: %v\n%s", err, stderr.String())
 	}
@@ -202,6 +202,44 @@ func TestMCPOverStdioIsTheHubsMCP(t *testing.T) {
 	res, err = cs.CallTool(ctx, &sdk.CallToolParams{Name: "push_data", Arguments: map[string]any{"name": "signups", "data": map[string]any{}}})
 	if err == nil && (res == nil || !res.IsError) {
 		t.Errorf("a push with no time should be refused: %q", toolText(res))
+	}
+}
+
+// A page at the hub's limits comes through `hitokoma mcp` whole. Its data and sample are
+// characters JSON escapes, so the answer, which carries the page twice (structured and as
+// text), is far bigger than the limits themselves: over the MCP library's own 16 MiB.
+func TestAPageAtTheLimitsOverStdio(t *testing.T) {
+	hub := startLocalHub(t)
+	ctx := t.Context()
+	// One string of '<', which Go writes as \u003c, filling MaxJSONBytes.
+	big := `{"s":"` + strings.Repeat("<", pages.MaxJSONBytes-len(`{"s":""}`)) + `"}`
+	if _, err := hub.Pages.Create(ctx, pages.CreateIn{
+		Name: "big", Agent: "scanner", Title: "Big", Style: "brief", Source: testutil.PageSource,
+		DataSchema: json.RawMessage(`{"type":"object","properties":{"s":{"type":"string"}}}`),
+		SampleData: json.RawMessage(big),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hub.Pages.Push(ctx, "big", pages.PushIn{Data: json.RawMessage(big), DataAsOf: "2026-11-16T09:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	cs, written := assistantAndWire(t, hub.dir)
+	res, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "get_page", Arguments: map[string]any{"name": "big"}})
+	if err != nil || res.IsError {
+		t.Fatalf("get_page: %v %.300s", err, toolText(res))
+	}
+	var got struct {
+		Data   struct{ S string }
+		Sample struct{ S string } `json:"sample_data"`
+	}
+	if err := json.Unmarshal([]byte(toolText(res)), &got); err != nil {
+		t.Fatalf("the answer's text isn't JSON: %v", err)
+	}
+	if want := pages.MaxJSONBytes - len(`{"s":""}`); len(got.Data.S) != want || len(got.Sample.S) != want {
+		t.Errorf("the page's data and sample didn't arrive whole: %d and %d characters, want %d", len(got.Data.S), len(got.Sample.S), want)
+	}
+	if n := len(written.String()); n <= 16<<20 {
+		t.Errorf("the answer was %d bytes: this test is meant to pass the library's 16 MiB", n)
 	}
 }
 

@@ -171,6 +171,10 @@ func forward(ctx context.Context, hubURL string, link *hubLink, in io.ReadCloser
 			// never taken up again.
 			DisableStandaloneSSE: true,
 			MaxRetries:           -1,
+			// No cap on an answer's size: this is the machine's own hub, reached with its
+			// key, and get_page at the hub's limits can be over the library's 16 MiB once
+			// its JSON is escaped twice (in the structured content and in the text).
+			MaxEventSize: -1,
 		}, nil)
 		if st.err == nil {
 			var tools *sdk.ListToolsResult
