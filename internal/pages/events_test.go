@@ -285,10 +285,10 @@ func TestAMessageIsHintedOncePerPoll(t *testing.T) {
 	}
 }
 
-// until sleeps until a moment just after the whole second t falls in has ended, when a
-// hold that ran out at t counts as run out.
-func until(t time.Time) {
-	time.Sleep(time.Until(t.Truncate(time.Second).Add(time.Second + 50*time.Millisecond)))
+// ranOut sleeps until the 2-second hold of a collect that returned at `at` counts as run
+// out. The store keeps whole seconds, and the collect read its clock before `at`.
+func ranOut(at time.Time) {
+	time.Sleep(time.Until(at.Truncate(time.Second).Add(2*time.Second + 50*time.Millisecond)))
 }
 
 // Of two holds that ran out a second apart, the poll tells of the later: a client that
@@ -304,22 +304,22 @@ func TestTheLaterHoldIsTheOneToldOf(t *testing.T) {
 	p.poll(pages.EventsIn{})
 	saved := p.cursor
 	collect := func() time.Time {
-		at := time.Now()
 		if got, _ := hub.Pages.Collect(ctx, hub.Key, "incidents", pages.CollectIn{Limit: 1}); len(got) != 1 {
 			t.Fatalf("the collect: %+v", got)
 		}
-		return at
+		return time.Now()
 	}
 	first := collect()
 	time.Sleep(1050 * time.Millisecond)
 	second := collect()
-	// The first hold has run out and the second hasn't: whole seconds a second apart.
-	until(first.Add(2*time.Second - time.Second))
+	// The first hold has run out. The second, taken over a second later in the store's
+	// whole seconds too, hasn't.
+	ranOut(first)
 	out, _ := hub.Pages.MessageEvents(ctx, pages.EventsIn{Page: "incidents", Cursor: saved})
 	if !strings.HasPrefix(ids(out), fmt.Sprintf("m%d.r", q1.ID)) {
 		t.Fatalf("the first hold to run out: %s", ids(out))
 	}
-	until(second.Add(2*time.Second - time.Second))
+	ranOut(second)
 	out, _ = hub.Pages.MessageEvents(ctx, pages.EventsIn{Page: "incidents", Cursor: saved})
 	if len(out.Events) != 1 || !strings.HasPrefix(ids(out), fmt.Sprintf("m%d.r", q2.ID)) {
 		t.Errorf("from the same cursor after both ran out, the later: %s", ids(out))
