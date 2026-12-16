@@ -51,13 +51,15 @@ func ownersStamp(st store.Stamp) stampEvent {
 	return stampEvent{PageID: st.PageID, LayoutRev: st.LayoutRev, DataRev: st.DataRev, StateRev: st.StateRev}
 }
 
-// visitorsStamp is what a visitor's stream says: the page's state only once it has data,
-// as their view shows it, so a page that's waiting tells them nothing of what its owner
-// does on it.
+// visitorsStamp is what a visitor's stream says: the state's revision as visitors are told
+// it, and only once the page has data, as their view shows it. So a page that's waiting,
+// or one whose owner keeps their state hidden, tells them nothing of what its owner does
+// on it.
 func visitorsStamp(st store.Stamp) stampEvent {
 	e := ownersStamp(st)
-	if !st.HasData {
-		e.StateRev = 0
+	e.StateRev = 0
+	if st.HasData {
+		e.StateRev = st.VisitorStateRev
 	}
 	return e
 }

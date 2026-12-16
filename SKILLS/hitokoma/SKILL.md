@@ -93,7 +93,8 @@ refusal says what to fix: fix it and resend.
   to the owner, not in the page or its data: the hub already marks a sample as one.
 - An app works its headline out on the page. Send its starting content (or `{}`) as
   `data` with `create_page`, so a shared link opens, and tell the owner that a visitor's
-  ticks aren't kept: only theirs.
+  ticks aren't kept, only theirs, and that visitors see the owner's ticks only if the
+  owner chooses that when sharing.
 - Code that refreshes a page uses `send_data` from create's answer: one request, or the
   Python package's `push`, with no model call.
 

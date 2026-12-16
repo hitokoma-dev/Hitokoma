@@ -15,9 +15,10 @@ cookies, tokens, sign-in links and share links from the report and any attachmen
 - **The owner** signs in with a one-time link. Only the owner can create or
   revoke share links, approve connected apps and send messages from a page.
 - **A visitor with a share link** has read-only access to one page. Once it has
-  real data, the visitor can see the page's full data, saved state and future
-  updates. Keep sensitive values out of the payload, even if the page hides
-  them. Visitors cannot read owner chat. Revoking or replacing a link cuts off
+  real data, the visitor can see the page's full data and future updates. They
+  see its saved state only if the owner chose that when sharing; a link shared
+  before that was a choice shows it until the owner changes it. Keep sensitive
+  values out of the payload, even if the page hides them. Visitors cannot read owner chat. Revoking or replacing a link cuts off
   access through that link. A visitor may already have copied the information.
 - **Agents** with the hub key can access every page. Each app you approve with
   OAuth also has agent access through `/mcp`. Verify the callback address before
@@ -30,8 +31,9 @@ cookies, tokens, sign-in links and share links from the report and any attachmen
   exercise these restrictions.
 
 A page can save up to 32 KB of state for the signed-in owner through
-`usePageState` without a confirmation prompt. Agents and authorised visitors
-can read that state. Treat it as untrusted page content. Keep secrets out of it.
+`usePageState` without a confirmation prompt. Agents can read that state, and
+so can visitors of a link the owner shared with it shown. Treat it as untrusted
+page content. Keep secrets and personal details out of it.
 
 ## Running the hub
 

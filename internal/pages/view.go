@@ -25,7 +25,10 @@ type View struct {
 	Delivery Delivery `json:"delivery"`
 	// State is what the page's code keeps for its owner, and StateRev its revision: the
 	// hub's page hands it to the frame apart from the data, which it never counts as. A
-	// visitor gets it only once the page has data, as they get nothing of the sample.
+	// visitor gets it only if the owner chose to show it when sharing, and only once the
+	// page has data, as they get nothing of the sample. Their StateRev is the one they're
+	// told (Page.VisitorStateRev): it rises when the state is hidden, with State empty, so
+	// an open tab clears what it showed.
 	State     json.RawMessage `json:"state,omitempty"`
 	StateRev  int64           `json:"state_rev,omitempty"`
 	Freshness *Freshness      `json:"freshness,omitempty"`
@@ -106,8 +109,14 @@ func (s *Service) ViewOf(ctx context.Context, name string, owner bool) (store.Pa
 		}
 	}
 	v.Delivery.ReadOnly = !owner
-	if owner || (found && d.Data != nil) {
+	switch {
+	case owner:
 		v.State, v.StateRev = d.State.State, d.State.Revision
+	case found && d.Data != nil:
+		v.StateRev = p.VisitorStateRev
+		if p.ShowsState {
+			v.State = d.State.State
+		}
 	}
 	return p, v, nil
 }

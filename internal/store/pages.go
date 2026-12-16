@@ -41,6 +41,18 @@ type Page struct {
 	// not exported, so nothing that writes a page out can carry it by accident; see
 	// share.go for the three things that may be done with it.
 	shareToken string
+	// ShowsState says the page's visitors see what its owner did on it (usePageState). It's
+	// the owner's choice, and off unless they made it.
+	ShowsState bool
+	// ShareLegacy says the page's link was shared before that was a choice: its visitors
+	// have seen the owner's state since, and still do until the owner chooses.
+	ShareLegacy bool
+	// ShareRev rises with every change to the page's sharing: a dialog names the one it
+	// showed, so it never changes a link or a choice that changed under it.
+	ShareRev int64
+	// VisitorStateRev is the revision of the page's state as visitors are told it. It
+	// moves only when what they're shown of it changes: see ShowsState.
+	VisitorStateRev int64
 	// CollectedAt is when an agent first collected this page's messages; zero until then.
 	CollectedAt time.Time
 	CreatedAt   time.Time
@@ -48,14 +60,15 @@ type Page struct {
 }
 
 const pageCols = `id, name, agent, title, style, source, compiled_js, kit_hash, data_schema, sample_data,
-	layout_rev, coalesce(compile_error, ''), coalesce(share_token, ''), coalesce(collected_at, ''),
-	created_at, updated_at`
+	layout_rev, coalesce(compile_error, ''), coalesce(share_token, ''), share_state, share_state_legacy,
+	share_rev, visitor_state_rev, coalesce(collected_at, ''), created_at, updated_at`
 
 func scanPage(row scanner) (Page, error) {
 	var p Page
 	var schema, sample, collected, created, updated string
 	err := row.Scan(&p.ID, &p.Name, &p.Agent, &p.Title, &p.Style, &p.Source, &p.CompiledJS, &p.KitHash,
-		&schema, &sample, &p.LayoutRev, &p.CompileError, &p.shareToken, &collected, &created, &updated)
+		&schema, &sample, &p.LayoutRev, &p.CompileError, &p.shareToken, &p.ShowsState, &p.ShareLegacy,
+		&p.ShareRev, &p.VisitorStateRev, &collected, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Page{}, ErrNotFound
 	}

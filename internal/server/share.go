@@ -47,21 +47,19 @@ func (s *server) getShare(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.shareAnswer(s.Pages.ShareOf(p)))
 }
 
-// setShare turns a page's sharing on or off, or replaces its link.
+// setShare turns a page's sharing on or off, replaces its link, or changes whether its
+// visitors see what the owner did on it.
 func (s *server) setShare(w http.ResponseWriter, r *http.Request) {
 	if !s.signedIn(r) {
 		writeError(w, http.StatusUnauthorized, "sign in to share this page")
 		return
 	}
-	var in struct {
-		Action string `json:"action"`
-		ID     string `json:"id"`
-	}
+	var in pages.ShareChange
 	if !s.readJSON(w, r, &in) {
 		return
 	}
-	st, err := s.Pages.SetShare(r.Context(), r.PathValue("name"), in.ID, in.Action)
-	if errors.Is(err, pages.ErrNotShared) {
+	st, err := s.Pages.SetShare(r.Context(), r.PathValue("name"), in)
+	if errors.Is(err, pages.ErrNotShared) || errors.Is(err, pages.ErrShareChanged) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

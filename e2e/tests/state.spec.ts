@@ -1,11 +1,11 @@
 // What a page keeps for its owner (usePageState): the ticks on a list, the items added to
-// it. The hub keeps it, so it survives a reload and shows in the owner's other tabs and to
-// anyone the page is shared with; a visitor's own changes stay on their screen. (That a
-// page can't save anything by itself is in escape.spec.ts.)
+// it. The hub keeps it, so it survives a reload and shows in the owner's other tabs, and to
+// anyone the page is shared with if the owner chooses; a visitor's own changes stay on
+// their screen. (That a page can't save anything by itself is in escape.spec.ts.)
 import { expect, type Page, test } from "@playwright/test";
 import { getPage, updatePage } from "./api";
 import { createPage } from "./escape-helpers";
-import { nobody, send, share } from "./share-helpers";
+import { nobody, send, share, showState } from "./share-helpers";
 
 const items = { items: ["oats", "milk"] };
 
@@ -22,6 +22,15 @@ const saved = (page: Page, name: string) =>
     (r) =>
       r.request().method() === "POST" && new URL(r.url()).pathname === `/p/${name}/state` && r.ok(),
   );
+
+/** Every time this tab fetches a shared page's data: what it does when its stream says so. */
+function fetches(page: Page, name: string): string[] {
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname === `/shared/${name}/data`) asked.push(r.url());
+  });
+  return asked;
+}
 
 /** Every save this tab asks the hub for. */
 function saves(page: Page): string[] {
@@ -72,13 +81,13 @@ test("what the owner does on a page is kept: across a reload, and in their other
   await expect(box(page, "bread")).not.toBeChecked();
 });
 
-test("a visitor sees the owner's changes as they're made, and keeps nothing of their own", async ({
+test("a visitor of a link that shows the owner's state sees their changes as they're made, and keeps nothing of their own", async ({
   page,
   browser,
 }) => {
   const name = await createPage("state.tsx", items);
   await send(name, items);
-  const link = await share(name);
+  const link = await share(name, "on", true);
   await page.goto(`/p/${name}`);
   const oatsSaved = saved(page, name);
   await box(page, "oats").check();
@@ -107,12 +116,79 @@ test("a visitor sees the owner's changes as they're made, and keeps nothing of t
   }
 });
 
+// The visitor's tab runs the same scripts a tab opened before this choice existed ran: none
+// of them changed. What changed is what the hub tells it, so this is also what an old tab
+// does.
+test("a new link shows a visitor nothing of what the owner did, and an open tab follows the owner's choice", async ({
+  page,
+  browser,
+}) => {
+  const name = await createPage("state.tsx", items);
+  await send(name, items);
+  await page.goto(`/p/${name}`);
+  let kept = saved(page, name);
+  await box(page, "oats").check();
+  await kept;
+  const link = await share(name);
+
+  const context = await browser.newContext({ storageState: nobody });
+  try {
+    const visitor = await context.newPage();
+    const fetched = fetches(visitor, name);
+    await visitor.goto(link.url);
+    await expect(box(visitor, "milk")).toBeVisible();
+    await expect(box(visitor, "oats")).not.toBeChecked();
+    await box(visitor, "milk").check(); // their own, on their screen
+
+    // The owner keeps working. The visitor's tab hears nothing of it, not even that it
+    // happened, and what they did on their screen stays.
+    const before = fetched.length;
+    kept = saved(page, name);
+    await box(page, "milk").check();
+    await kept;
+    kept = saved(page, name);
+    await box(page, "milk").uncheck();
+    await kept;
+    await visitor.waitForTimeout(1500);
+    expect(fetched.length).toBe(before);
+    await expect(box(visitor, "milk")).toBeChecked();
+    await expect(box(visitor, "oats")).not.toBeChecked();
+
+    // Shown: the open tab takes the owner's state at once, and each change after it.
+    await showState(name, true);
+    await expect(box(visitor, "oats")).toBeChecked();
+    await expect(box(visitor, "milk")).not.toBeChecked();
+    kept = saved(page, name);
+    await box(page, "milk").check();
+    await kept;
+    await expect(box(visitor, "milk")).toBeChecked();
+
+    // Hidden again: the open tab clears it, and new data still arrives.
+    await showState(name, false);
+    await expect(box(visitor, "oats")).not.toBeChecked();
+    await expect(box(visitor, "milk")).not.toBeChecked();
+    await send(name, { items: ["oats", "milk", "tea"] });
+    await expect(box(visitor, "tea")).toBeVisible();
+    await expect(box(visitor, "oats")).not.toBeChecked();
+    const view = await visitor.evaluate(
+      async (path) => (await fetch(path, { headers: { Accept: "application/json" } })).text(),
+      `/shared/${name}/data`,
+    );
+    expect(view).not.toContain("ticked");
+    // The owner's own tab kept all of it.
+    await expect(box(page, "oats")).toBeChecked();
+    await expect(box(page, "milk")).toBeChecked();
+  } finally {
+    await context.close();
+  }
+});
+
 test("a visitor of a page that waits for data gets nothing of what its owner did", async ({
   page,
   browser,
 }) => {
   const name = await createPage("state.tsx", items);
-  const link = await share(name);
+  const link = await share(name, "on", true); // shown: it's the waiting that hides it
   await page.goto(`/p/${name}`);
   const oatsSaved = saved(page, name);
   await box(page, "oats").check(); // on the sample

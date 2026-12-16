@@ -42,6 +42,25 @@ func (th *testHub) share(t *testing.T, name, id, action string) string {
 	return token
 }
 
+// choose is the owner ticking or unticking "Show what I've done on the page" in the Share
+// dialog: the dialog asks how sharing stands, then names what it saw.
+func (th *testHub) choose(t *testing.T, name, id string, show bool) shareAnswer {
+	t.Helper()
+	rec := th.do(t, req{path: "/p/" + name + "/share?id=" + id, cookie: th.cookie})
+	var now shareAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &now); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("how sharing stands: %d %s", rec.Code, rec.Body.String())
+	}
+	body, _ := json.Marshal(pages.ShareChange{Action: "show_state", ID: id, ShowState: &show, ShareRev: &now.ShareRev})
+	rec = th.do(t, req{method: http.MethodPost, path: "/p/" + name + "/share", cookie: th.cookie, headers: jsonBody,
+		body: string(body)})
+	var out shareAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK || out.ShowState != show {
+		t.Fatalf("choosing %v: %d %s", show, rec.Code, rec.Body.String())
+	}
+	return out
+}
+
 // openLink is what the link's screen does with the token: it hands it to the hub, and the
 // browser keeps the cookie that comes back.
 func (th *testHub) openLink(t *testing.T, name, token string) *http.Cookie {
@@ -82,7 +101,25 @@ func TestTheOwnersShareControl(t *testing.T) {
 	if renewed := th.share(t, "signups", p.ID, "new"); renewed == token {
 		t.Error("a new link is a new token")
 	}
-	if rec := th.setShare(t, "signups", p.ID, "off"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "url") {
+	// What visitors see of the owner's state: hidden on a new link, and a choice made on a
+	// dialog that's behind is refused with what to do.
+	if st := state(); st.ShowState || st.SharedBeforeChoice {
+		t.Errorf("a new link shows the owner's state: %+v", st)
+	}
+	before := state()
+	if out := th.choose(t, "signups", p.ID, true); !out.ShowState || !out.Shared || out.ShareRev <= before.ShareRev {
+		t.Errorf("showing it: %+v", out)
+	}
+	stale := `{"action":"show_state","id":"` + p.ID + `","show_state":false,"share_rev":` + strconv.FormatInt(before.ShareRev, 10) + `}`
+	rec := th.do(t, req{method: http.MethodPost, path: "/p/signups/share", cookie: th.cookie, headers: jsonBody, body: stale})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "look again") {
+		t.Errorf("a choice from a dialog that's behind: %d %s", rec.Code, rec.Body.String())
+	}
+	if st := state(); !st.ShowState {
+		t.Error("a refused choice changed what visitors see")
+	}
+	if rec := th.setShare(t, "signups", p.ID, "off"); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "url") ||
+		strings.Contains(rec.Body.String(), `"show_state":true`) {
 		t.Errorf("stopping: %d %s", rec.Code, rec.Body.String())
 	}
 
@@ -91,6 +128,8 @@ func TestTheOwnersShareControl(t *testing.T) {
 		want int
 	}{
 		"a new link after stopping":      {req{body: `{"action":"new","id":"` + p.ID + `"}`}, http.StatusConflict},
+		"a choice after stopping":        {req{body: `{"action":"show_state","id":"` + p.ID + `","show_state":true,"share_rev":99}`}, http.StatusConflict},
+		"a choice without its sharing":   {req{body: `{"action":"show_state","id":"` + p.ID + `","show_state":true}`}, http.StatusBadRequest},
 		"another page's id":              {req{body: `{"action":"on","id":"pg_other"}`}, http.StatusBadRequest},
 		"no id":                          {req{body: `{"action":"on"}`}, http.StatusBadRequest},
 		"an unknown action":              {req{body: `{"action":"maybe","id":"` + p.ID + `"}`}, http.StatusBadRequest},
@@ -141,6 +180,7 @@ func TestADialogLeftOpenNeverActsOnThePageThatTookTheName(t *testing.T) {
 		"how sharing stands, no id": {path: "/p/signups/share"},
 		"stop sharing":              {method: http.MethodPost, path: "/p/signups/share", body: `{"action":"off","id":"` + old.ID + `"}`},
 		"a new link":                {method: http.MethodPost, path: "/p/signups/share", body: `{"action":"new","id":"` + old.ID + `"}`},
+		"a choice":                  {method: http.MethodPost, path: "/p/signups/share", body: `{"action":"show_state","id":"` + old.ID + `","show_state":true,"share_rev":1}`},
 		"delete":                    {method: http.MethodPost, path: "/p/signups/delete", body: `{"id":"` + old.ID + `"}`},
 		"delete, with no id":        {method: http.MethodPost, path: "/p/signups/delete", body: `{}`},
 	}
@@ -247,7 +287,7 @@ func TestTheShareCookieOverHTTPS(t *testing.T) {
 	hub.Pages.PublicURL = "https://pages.example.com"
 	h := New(Options{Log: quiet, Pages: hub.Pages, Kit: hub.Kit, PublicURL: "https://pages.example.com"})
 	p := hub.CreatePage(t, "signups")
-	st, err := hub.Pages.SetShare(t.Context(), "signups", p.ID, "on")
+	st, err := hub.Pages.SetShare(t.Context(), "signups", pages.ShareChange{ID: p.ID, Action: "on"})
 	token, ok := strings.CutPrefix(st.URL, "https://pages.example.com/s/signups#")
 	if err != nil || !ok {
 		t.Fatalf("the link: %q, %v", st.URL, err)
@@ -475,17 +515,17 @@ func TestAVisitorsStream(t *testing.T) {
 	}
 }
 
-// What the owner does on a page that waits for data reaches no visitor's stream, not even
-// as an early heartbeat; once the page has data, every save does.
+// What the owner does on a page reaches no visitor's stream, not even as an early
+// heartbeat, while the page waits for data or the owner keeps it hidden, as a new link
+// does. Once it's shown every save does, and hiding it again is one more event, so an open
+// tab clears what it showed.
 func TestAVisitorsStreamAndWhatTheOwnerKeeps(t *testing.T) {
 	streamTick = 300 * time.Millisecond
 	t.Cleanup(func() { streamTick = 25 * time.Second })
 	th := newHub(t)
 	p := th.CreatePage(t, "signups")
 	visitor := th.openLink(t, "signups", th.share(t, "signups", p.ID, "on"))
-	owners, _ := th.stream(t, "signups", th.cookie)
-	next(t, owners)
-	// The visitor's heartbeat is due a streamTick after its first event: the clock starts
+	// The visitor's heartbeat is due a streamTick after its last event: the clock starts
 	// there, so an early one stands out.
 	events, _ := th.streamAt(t, "/shared/signups/events", visitor)
 	next(t, events)
@@ -508,27 +548,45 @@ func TestAVisitorsStreamAndWhatTheOwnerKeeps(t *testing.T) {
 		}
 		return e + "}"
 	}
+	// quiet: a save tells the visitor nothing, not even by an early heartbeat.
+	quiet := func(why string) {
+		t.Helper()
+		start := time.Now()
+		save(`{"ticks":["` + why + `"]}`)
+		if e := next(t, events); e != "tick" || time.Since(start) < 250*time.Millisecond {
+			t.Errorf("a visitor %s heard %s after %v, want a tick on time", why, e, time.Since(start))
+		}
+	}
+	// heard: the next event that isn't a heartbeat.
+	heard := func() string {
+		t.Helper()
+		e := next(t, events)
+		for e == "tick" {
+			e = next(t, events)
+		}
+		return e
+	}
 
-	start := time.Now()
-	save(`{"ticks":["oats"]}`)
-	if e := next(t, owners); e != stamp(0, 1) {
-		t.Errorf("the owner's stream after a save: %s", e)
-	}
-	if e := next(t, events); e != "tick" || time.Since(start) < 250*time.Millisecond {
-		t.Errorf("a visitor of a page that waits for data heard %s after %v, want a tick on time", e, time.Since(start))
-	}
+	quiet("of a page that waits for data")
 	th.asAgent(t, http.MethodPut, "/api/v1/pages/signups/data", pushed)
-	if e := next(t, events); e != stamp(1, 1) {
+	if e := heard(); e != stamp(1, 0) {
 		t.Errorf("a visitor once data arrived: %s", e)
 	}
+	quiet("of a link that hides the owner's state")
+
+	th.choose(t, "signups", p.ID, true)
+	if e := heard(); e != stamp(1, 1) {
+		t.Errorf("a visitor once the owner's state is shown: %s", e)
+	}
 	save(`{"ticks":["oats","milk"]}`)
-	e := next(t, events)
-	for e == "tick" {
-		e = next(t, events)
+	if e := heard(); e != stamp(1, 2) {
+		t.Errorf("a visitor after a save, shown: %s", e)
 	}
-	if e != stamp(1, 2) {
-		t.Errorf("a visitor after a save on a page with data: %s", e)
+	th.choose(t, "signups", p.ID, false)
+	if e := heard(); e != stamp(1, 3) {
+		t.Errorf("a visitor once it's hidden again: %s", e)
 	}
+	quiet("once it's hidden again")
 }
 
 // A page deleted and made again under its name is another page: the old link's cookie

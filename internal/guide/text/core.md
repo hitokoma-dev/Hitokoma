@@ -276,9 +276,9 @@ with an error saying what to fix.
 ## What the page keeps
 
 `usePageState(key, initial)` from `"hitokoma"` works like React's `useState`, but Hitokoma
-keeps the value: it survives a reload, shows in the owner's other tabs, and anyone the
-page is shared with sees it. Use it for what the owner does on the page: the ticks on a
-list, the items they add, a game's guesses.
+keeps the value: it survives a reload and shows in the owner's other tabs. Use it for what
+the owner does on the page: the ticks on a list, the items they add, a game's guesses.
+Keep personal details out of it, such as names, email addresses and phone numbers.
 
 ```tsx
 const [done, setDone] = usePageState<string[]>("done", []);
@@ -289,9 +289,13 @@ const toggle = (id: string) => setDone((d) => (d.includes(id) ? d.filter((x) => 
 - Data is what the agent sends; state is what the owner did. Don't copy data into state.
   The agent can read state with `get_page`, but doesn't act on it: to ask the agent to do
   something, use `AnswerButton`.
-- A visitor with the share link sees the owner's state and can change it on their screen,
-  and nothing of theirs is kept. `useReadOnly()` from `"hitokoma"` is `true` for them:
-  disable a control of your own that calls `answer()` with it.
+- A visitor with the share link sees the owner's state only if the owner chose that in
+  the Share dialog: a new link doesn't show it, and the page starts for them from its
+  `usePageState` defaults. (A link shared before that was a choice shows it until the
+  owner changes it.) Hiding it hides only the state: every visitor gets the page's code
+  and data. Either way, a visitor can change things on their screen, and nothing of
+  theirs is kept. `useReadOnly()` from `"hitokoma"` is `true` for them: disable a control
+  of your own that calls `answer()` with it.
 - State is kept through edits to the page. If the new code reads it differently, send
   `clear_state: true` with `update_page`.
 

@@ -90,11 +90,12 @@ export function usePageData<T = unknown>(): T {
 
 /**
  * State the page keeps for its owner: like React's useState, but kept by Hitokoma, so it
- * survives a reload and shows in the owner's other tabs and to anyone the page is shared
- * with. For what the owner does on the page: the ticks on a list, the items added to it, a
- * game's guesses. The page keeps one object, an entry per key, up to 32 KB of JSON; if two
- * tabs change it in the same moment, the later save wins. A visitor can change it on their
- * screen, and nothing of theirs is kept.
+ * survives a reload and shows in the owner's other tabs. For what the owner does on the
+ * page: the ticks on a list, the items added to it, a game's guesses; never personal
+ * details. The page keeps one object, an entry per key, up to 32 KB of JSON; if two tabs
+ * change it in the same moment, the later save wins. Anyone the page is shared with sees it
+ * only if the owner chose that when sharing; otherwise it starts for them from initial. A
+ * visitor can change it on their screen, and nothing of theirs is kept.
  *
  * What the agent sends is data (usePageData), never state.
  */

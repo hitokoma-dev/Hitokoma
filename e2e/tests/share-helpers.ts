@@ -23,7 +23,18 @@ export type Link = {
 /** How a page's sharing stands, as the hub tells the owner's dialog. */
 export type Sharing = {
   status: number;
-  body: { shared?: boolean; url?: string; error?: string; this_machine_only?: boolean };
+  body: {
+    shared?: boolean;
+    url?: string;
+    error?: string;
+    this_machine_only?: boolean;
+    /** Visitors see what the owner did on the page (usePageState). */
+    show_state?: boolean;
+    /** The link was shared before that was a choice, and has shown it since. */
+    shared_before_choice?: boolean;
+    /** The sharing as the dialog saw it: a choice names it. */
+    share_rev?: number;
+  };
 };
 
 /** Asks the hub as the owner's browser would, with the sign-in global setup saved. */
@@ -59,15 +70,36 @@ export async function sharing(name: string): Promise<Sharing> {
 
 /**
  * Presses a key of the owner's Share dialog without the dialog: "on" shares, "new" replaces
- * the link, "off" stops. id is the page the owner was looking at; left out, it's the page
- * that has the name now.
+ * the link, "off" stops, "show_state" changes what visitors see. id is the page the owner was
+ * looking at; left out, it's the page that has the name now. more: the rest of the request,
+ * such as show_state and share_rev.
  */
 export async function setShare(
   name: string,
-  action: "on" | "new" | "off",
+  action: "on" | "new" | "off" | "show_state",
   id?: string,
+  more: Record<string, unknown> = {},
 ): Promise<Sharing> {
-  return asOwner("POST", `/p/${name}/share`, { action, id: id ?? (await pageId(name)) });
+  return asOwner("POST", `/p/${name}/share`, {
+    ...more,
+    action,
+    id: id ?? (await pageId(name)),
+  });
+}
+
+/**
+ * Ticks or unticks "Show what I've done on the page" as the dialog does: it asks how
+ * sharing stands, then names what it saw.
+ */
+export async function showState(name: string, show: boolean) {
+  const now = await sharing(name);
+  expect(now.status, JSON.stringify(now.body)).toBe(200);
+  const { status, body } = await setShare(name, "show_state", undefined, {
+    show_state: show,
+    share_rev: now.body.share_rev,
+  });
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.show_state).toBe(show);
 }
 
 /** Takes a link apart, and checks it's the page's address with a secret after the #. */
@@ -78,10 +110,17 @@ export function linkOf(url: string, name: string, id: string): Link {
   return { url, token, name, id };
 }
 
-/** Shares a page (or, with "new", replaces its link) and returns the link. */
-export async function share(name: string, action: "on" | "new" = "on"): Promise<Link> {
+/**
+ * Shares a page (or, with "new", replaces its link) and returns the link. withState: its
+ * visitors see what the owner did on the page, which a new link doesn't unless asked.
+ */
+export async function share(
+  name: string,
+  action: "on" | "new" = "on",
+  withState = false,
+): Promise<Link> {
   const id = await pageId(name);
-  const { status, body } = await setShare(name, action, id);
+  const { status, body } = await setShare(name, action, id, { show_state: withState });
   expect(status, JSON.stringify(body)).toBe(200);
   expect(body.shared).toBe(true);
   return linkOf(body.url ?? "", name, id);

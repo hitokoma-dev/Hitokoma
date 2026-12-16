@@ -808,6 +808,24 @@ img {
   font: 400 0.875rem / 1.5 var(--font-mono);
   color: var(--color-ink);
 }
+/* The Share dialog's choice of what visitors see: the box, then what it does. */
+.share-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+}
+.share-choice input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-top: 0.1875rem;
+  accent-color: var(--color-magenta);
+}
+.share-choice .dialog-note {
+  margin-top: 0.25rem;
+}
 .dialog-said:empty {
   display: none;
 }

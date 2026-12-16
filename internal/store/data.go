@@ -110,6 +110,8 @@ type Stamp struct {
 	LayoutRev int
 	DataRev   int64
 	StateRev  int64
+	// VisitorStateRev is the state's revision as a visitor is told it (Page.VisitorStateRev).
+	VisitorStateRev int64
 	// HasData says the page has data: until then a visitor is shown nothing of its state.
 	HasData bool
 }
@@ -119,10 +121,10 @@ type Stamp struct {
 func (s *Store) StampOf(ctx context.Context, pageID string) (Stamp, error) {
 	st := Stamp{PageID: pageID}
 	err := s.db.QueryRowContext(ctx, `SELECT p.layout_rev, coalesce(d.revision, 0), coalesce(k.revision, 0),
-		d.data IS NOT NULL
+		p.visitor_state_rev, d.data IS NOT NULL
 		FROM pages p LEFT JOIN page_data d ON d.page_id = p.id LEFT JOIN page_state k ON k.page_id = p.id
 		WHERE p.id = ?`, pageID).
-		Scan(&st.LayoutRev, &st.DataRev, &st.StateRev, &st.HasData)
+		Scan(&st.LayoutRev, &st.DataRev, &st.StateRev, &st.VisitorStateRev, &st.HasData)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Stamp{}, ErrNotFound
 	}
@@ -148,8 +150,8 @@ func readPageWithData(ctx context.Context, q querier, where string, arg any) (p 
 		FROM pages LEFT JOIN page_data d ON d.page_id = pages.id LEFT JOIN page_state k ON k.page_id = pages.id
 		WHERE `+where, arg).
 		Scan(&p.ID, &p.Name, &p.Agent, &p.Title, &p.Style, &p.Source, &p.CompiledJS, &p.KitHash,
-			&schema, &sample, &p.LayoutRev, &p.CompileError, &p.shareToken, &collected, &created, &updated,
-			&found, &data, &asOf, &run, &received, &due, &note, &cleared, &revision,
+			&schema, &sample, &p.LayoutRev, &p.CompileError, &p.shareToken, &p.ShowsState, &p.ShareLegacy,
+			&p.ShareRev, &p.VisitorStateRev, &collected, &created, &updated, &found, &data, &asOf, &run, &received, &due, &note, &cleared, &revision,
 			&state, &stateRev, &stateAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Page{}, PageData{}, false, ErrNotFound

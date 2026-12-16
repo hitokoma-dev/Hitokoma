@@ -27,9 +27,9 @@ over the controls, at a width a hand can work in.
 
 What the owner types isn't an answer: an answer can only be about a value in the data, so
 a page can't ask the agent to act on a new item. What the page keeps, typed items
-included, the agent can read with `get_page`, and anyone with the share link sees it once
-the page has data. The owner asks the agent for changes in the chat beside the page. A
-visitor's own changes stay on their screen.
+included, the agent can read with `get_page`. Anyone with the share link sees it once the
+page has data, if the owner chose that when sharing. The owner asks the agent for changes
+in the chat beside the page. A visitor's own changes stay on their screen.
 
 A game fits on one screen, without scrolling, on a laptop. If it reads the keyboard,
 call `event.preventDefault()` for the keys it uses, so Space and the arrow keys don't

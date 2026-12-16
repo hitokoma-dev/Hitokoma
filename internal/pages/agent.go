@@ -198,8 +198,9 @@ func createNext(style string, hasData bool) string {
 		return "Give the owner page_url: they open it signed in to this hub. The app is live with the " +
 			"content you sent as data, for them and for anyone they share it with, so there's nothing more " +
 			"to push and nothing to read back. Tell the owner which of that content you made up (names, " +
-			"items), so they can ask you to change it. Only the owner's changes are kept: a visitor sees " +
-			"them, and what a visitor does shows only on their own screen and is gone when they reload. " +
+			"items), so they can ask you to change it. Only the owner's changes are kept. A visitor sees " +
+			"them only if the owner chooses that when sharing, and what a visitor does shows only on their " +
+			"own screen and is gone when they reload. " +
 			"If the owner wants others to change the page, tell them that. " + share
 	case hasData:
 		return "Give the owner page_url: they open it signed in to this hub. The page shows the data you " +
@@ -211,8 +212,9 @@ func createNext(style string, hasData bool) string {
 			"if the app needs no data, so anyone they share it with sees the app and not \"Waiting for the " +
 			"first data\". Made-up figures, such as prices, stay the sample. Tell the owner which of the " +
 			"starting content you made up (names, items), so they can ask you to change it. Only the owner's " +
-			"changes are kept: a visitor sees them, and what a visitor does shows only on their own screen " +
-			"and is gone when they reload. If the owner wants others to change the page, tell them that. " +
+			"changes are kept. A visitor sees them only if the owner chooses that when sharing, and what a " +
+			"visitor does shows only on their own screen and is gone when they reload. If the owner wants " +
+			"others to change the page, tell them that. " +
 			`data_as_of is when the data was true: "now" for data that's true as you send it. ` + share
 	default:
 		return "Give the owner page_url: they open it signed in to this hub. It shows your sample until data " +

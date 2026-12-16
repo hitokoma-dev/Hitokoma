@@ -35,11 +35,14 @@ func (s *Store) PutState(ctx context.Context, pageID string, layoutRev int, stat
 		if current != layoutRev {
 			return ErrConflict
 		}
-		return tx.QueryRowContext(ctx, `INSERT INTO page_state (page_id, state, revision, saved_at)
+		if err := tx.QueryRowContext(ctx, `INSERT INTO page_state (page_id, state, revision, saved_at)
 			VALUES (?, ?, 1, ?)
 			ON CONFLICT (page_id) DO UPDATE SET state = excluded.state, revision = page_state.revision + 1,
 				saved_at = excluded.saved_at
-			RETURNING revision`, pageID, string(state), now()).Scan(&rev)
+			RETURNING revision`, pageID, string(state), now()).Scan(&rev); err != nil {
+			return err
+		}
+		return stateChanged(ctx, tx, pageID)
 	})
 	if err != nil {
 		return 0, err
@@ -50,7 +53,23 @@ func (s *Store) PutState(ctx context.Context, pageID string, layoutRev int, stat
 // clearState empties a page's state in an edit's transaction. The row stays, with its
 // revision raised, so revisions only rise and an open page sees the clearing.
 func clearState(ctx context.Context, tx *sql.Tx, pageID string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE page_state SET state = NULL, revision = revision + 1, saved_at = ?
+	res, err := tx.ExecContext(ctx, `UPDATE page_state SET state = NULL, revision = revision + 1, saved_at = ?
 		WHERE page_id = ?`, now(), pageID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil // nothing was kept, so nothing changed
+	}
+	return stateChanged(ctx, tx, pageID)
+}
+
+// stateChanged tells a page's visitors, in the transaction that changed its state, that it
+// changed: only while they're shown it. While it's hidden they're told nothing, so they
+// can't learn when or how often the owner acts, and nothing they did on their own screen
+// is taken back.
+func stateChanged(ctx context.Context, tx *sql.Tx, pageID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE pages SET visitor_state_rev = visitor_state_rev + 1
+		WHERE id = ? AND share_state = 1`, pageID)
 	return err
 }

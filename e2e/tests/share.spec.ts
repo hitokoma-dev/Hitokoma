@@ -102,6 +102,12 @@ async function shareDialog(page: Page): Promise<Locator> {
   return dialog;
 }
 
+/** The dialog's box for what visitors see of what the owner did on the page. */
+const showBox = (dialog: Locator) =>
+  dialog.getByRole("checkbox", {
+    name: "Show what I've done on the page (picks, ticks, form entries)",
+  });
+
 /** The field the dialog shows the link in. */
 const linkField = (dialog: Locator) => dialog.getByRole("textbox", { name: "This page's link" });
 
@@ -232,7 +238,9 @@ test.describe("the owner shares a page", () => {
     await expect(dialog).toContainText(
       "Anyone with the link can open this page without signing in.",
     );
-    await expect(dialog).toContainText("what they do on it stays on their screen and isn't kept");
+    await expect(dialog).toContainText("What they do on it stays on their screen and isn't kept");
+    // What the owner did on the page is theirs unless they tick the box.
+    await expect(showBox(dialog)).not.toBeChecked();
     await expect(dialog).toContainText("can download all of its data");
     // The hub under test answers at an address only this machine can open, and says so.
     await expect(dialog).toContainText("This hub's address is on this machine only");
@@ -456,6 +464,66 @@ test.describe("the owner shares a page", () => {
 
     await send(name, { weekly: 9 });
     await expect(sealed.getByText("This week: 9")).toBeVisible();
+  });
+});
+
+test.describe("what visitors see of what the owner did", () => {
+  test("off for a new link, chosen before or after it's made, one change at a time", async ({
+    page,
+  }) => {
+    const name = await visitsPage();
+    await send(name, { n: 3 });
+    await page.goto(`/p/${name}`);
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && new URL(r.url()).pathname === `/p/${name}/share`) {
+        posts.push(r.postData() ?? "");
+      }
+    });
+    const dialog = await shareDialog(page);
+    await expect(showBox(dialog)).not.toBeChecked();
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(linkField(dialog)).toBeVisible();
+    await expect(showBox(dialog)).not.toBeChecked();
+    expect((await sharing(name)).body.show_state).toBe(false);
+
+    // Ticked: the hub is asked once, and nothing in the dialog can start another change
+    // until it answers.
+    const release = await hold(page, `/p/${name}/share`);
+    await showBox(dialog).click();
+    await expect(showBox(dialog)).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Stop sharing" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "New link" })).toBeDisabled();
+    release();
+    await expect(dialog.getByRole("status")).toContainText("Visitors now see");
+    await expect(showBox(dialog)).toBeChecked();
+    await expect(showBox(dialog)).toBeEnabled();
+    expect(posts).toHaveLength(2);
+    expect(JSON.parse(posts[1])).toMatchObject({ action: "show_state", show_state: true });
+    expect((await sharing(name)).body.show_state).toBe(true);
+
+    // A new link keeps the choice. Stopping clears it.
+    await dialog.getByRole("button", { name: "New link" }).click();
+    await expect(dialog.getByRole("status")).toContainText("This is a new link.");
+    await expect(showBox(dialog)).toBeChecked();
+    await dialog.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(dialog.getByRole("status")).toContainText("Sharing stopped.");
+    await expect(showBox(dialog)).not.toBeChecked();
+
+    // Ticked before a link is made, it asks nothing until Create link, and the link shows
+    // it from the start.
+    await showBox(dialog).check();
+    expect(posts).toHaveLength(4);
+    await dialog.getByRole("button", { name: "Create link" }).click();
+    await expect(linkField(dialog)).toBeVisible();
+    await expect(showBox(dialog)).toBeChecked();
+    expect(JSON.parse(posts[4])).toMatchObject({ action: "on", show_state: true });
+    expect((await sharing(name)).body.show_state).toBe(true);
+
+    // Unticked: hidden from now on.
+    await showBox(dialog).uncheck();
+    await expect(dialog.getByRole("status")).toContainText("Visitors no longer see");
+    expect((await sharing(name)).body.show_state).toBe(false);
   });
 });
 
@@ -1433,6 +1501,41 @@ test.describe("the link's screen", () => {
 
 // What the hub is to do after its review, and doesn't yet: these fail until it does.
 test.describe("screens left open while things change under them", () => {
+  test("a choice ticked in a Share dialog left open after another tab replaced the link is refused, and the dialog shows how it stands", async ({
+    page,
+    context,
+  }) => {
+    const name = await visitsPage();
+    await send(name, { n: 3 });
+    await share(name);
+    await page.goto(`/p/${name}`);
+    const dialog = await shareDialog(page);
+    const before = await linkField(dialog).inputValue();
+
+    // Another tab stops sharing and shares again, with the owner's state hidden. This
+    // dialog still shows the old link.
+    const other = await context.newPage();
+    await other.goto(`/p/${name}`);
+    const otherDialog = await shareDialog(other);
+    await otherDialog.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(otherDialog.getByRole("status")).toContainText("Sharing stopped.");
+    await otherDialog.getByRole("button", { name: "Create link" }).click();
+    await expect(linkField(otherDialog)).toBeVisible();
+    const after = await linkField(otherDialog).inputValue();
+    await expect(linkField(dialog)).toHaveValue(before);
+
+    // Ticked here, it would show the owner's state on a link this dialog never showed.
+    await showBox(dialog).click();
+    await expect(dialog.getByRole("status")).toContainText("changed in another tab");
+    await expect(linkField(dialog)).toHaveValue(after);
+    await expect(showBox(dialog)).not.toBeChecked();
+    expect((await sharing(name)).body.show_state).toBe(false);
+    // Ticked again, now on the link it shows, it's made.
+    await showBox(dialog).click();
+    await expect(dialog.getByRole("status")).toContainText("Visitors now see");
+    expect((await sharing(name)).body).toMatchObject({ show_state: true, url: after });
+  });
+
   test("on the link's screen, a token put after the # is tried without loading the address again", async ({
     visitor,
   }) => {

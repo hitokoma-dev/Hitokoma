@@ -107,12 +107,17 @@ func TestSaveStateRefuses(t *testing.T) {
 	}
 }
 
-// A visitor sees what the owner did on the page only once the page has data, as they
-// see nothing of its sample; and a delete takes the state along.
+// A visitor of a link shared with the owner's state shown sees it only once the page has
+// data, as they see nothing of its sample; and a delete takes the state along. A link
+// shared without it is in share_test.go.
 func TestAVisitorSeesStateWithData(t *testing.T) {
 	hub := testutil.New(t)
 	ctx := t.Context()
 	p := hub.CreatePage(t, "signups")
+	show := true
+	if _, err := hub.Pages.SetShare(ctx, "signups", pages.ShareChange{ID: p.ID, Action: "on", ShowState: &show}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := hub.Pages.SaveState(ctx, "signups", pages.StateIn{ID: p.ID, LayoutRev: 1, State: `{"a":1}`}); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +131,9 @@ func TestAVisitorSeesStateWithData(t *testing.T) {
 	if _, err := hub.Pages.Push(ctx, "signups", push("57")); err != nil {
 		t.Fatal(err)
 	}
-	if _, view, _ := hub.Pages.ViewOf(ctx, "signups", false); string(view.State) != `{"a":1}` || view.StateRev != 1 {
+	// The visitors' revision is their own: it rose when the state was shown and again with
+	// the save.
+	if _, view, _ := hub.Pages.ViewOf(ctx, "signups", false); string(view.State) != `{"a":1}` || view.StateRev != 2 {
 		t.Errorf("a visitor of a page with data: %s rev %d", view.State, view.StateRev)
 	}
 	if err := hub.Pages.Delete(ctx, "signups", p.ID); err != nil {

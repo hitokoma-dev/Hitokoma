@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -504,15 +505,16 @@ func TestSharing(t *testing.T) {
 		t.Error("a page that isn't shared opens with nothing")
 	}
 	// A new link is for a page that has one: pressed late, it can't turn sharing on.
-	if _, err := st.Share(ctx, p.ID, true); !errors.Is(err, store.ErrNotShared) {
+	if _, err := st.Share(ctx, p.ID, true, false); !errors.Is(err, store.ErrNotShared) {
 		t.Errorf("a new link for a page that isn't shared: %v, want ErrNotShared", err)
 	}
-	first, err := st.Share(ctx, p.ID, false)
+	shared, err := st.Share(ctx, p.ID, false, false)
+	first := shared.ShareToken()
 	if err != nil || len(first) < 40 {
 		t.Fatalf("sharing: %q, %v", first, err)
 	}
-	if again, _ := st.Share(ctx, p.ID, false); again != first {
-		t.Error("a page that's shared keeps its link")
+	if again, _ := st.Share(ctx, p.ID, false, true); again.ShareToken() != first || again.ShowsState {
+		t.Error("a page that's shared keeps its link and its choice")
 	}
 	p, _ = st.Page(ctx, p.ID)
 	if !p.Shared() || !p.OpensWith(first) || p.OpensWith(first+"x") || p.OpensWith("") || p.ShareToken() != first {
@@ -522,7 +524,8 @@ func TestSharing(t *testing.T) {
 		t.Errorf("the list: %+v", listed)
 	}
 
-	second, err := st.Share(ctx, p.ID, true)
+	renewed, err := st.Share(ctx, p.ID, true, false)
+	second := renewed.ShareToken()
 	if err != nil || second == first {
 		t.Fatalf("a new link: %v", err)
 	}
@@ -531,7 +534,7 @@ func TestSharing(t *testing.T) {
 		t.Error("the old link should stop and the new one work")
 	}
 
-	if err := st.Unshare(ctx, p.ID); err != nil {
+	if off, err := st.Unshare(ctx, p.ID); err != nil || off.Shared() {
 		t.Fatal(err)
 	}
 	p, _, _, _ = st.PageWithData(ctx, "signups")
@@ -541,10 +544,10 @@ func TestSharing(t *testing.T) {
 	if listed, _ := st.ListPages(ctx); listed[0].Shared {
 		t.Error("the list still says shared")
 	}
-	if _, err := st.Share(ctx, "pg_nope", false); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.Share(ctx, "pg_nope", false, false); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("sharing no page: %v", err)
 	}
-	if err := st.Unshare(ctx, "pg_nope"); !errors.Is(err, store.ErrNotFound) {
+	if _, err := st.Unshare(ctx, "pg_nope"); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("unsharing no page: %v", err)
 	}
 }
@@ -592,8 +595,8 @@ func TestADatabaseFromBeforeShareLinks(t *testing.T) {
 	if err != nil || p.ID != "pg_old" || p.Shared() || !found || string(d.Data) != `{"n":57}` || d.Revision != 3 {
 		t.Fatalf("the page after the upgrade: %v, shared %v, data %s", err, p.Shared(), d.Data)
 	}
-	token, err := st.Share(ctx, p.ID, false)
-	if err != nil || token == "" {
+	shared, err := st.Share(ctx, p.ID, false, false)
+	if err != nil || shared.ShareToken() == "" {
 		t.Errorf("sharing after the upgrade: %v", err)
 	}
 	listed, err := st.ListPages(ctx)
@@ -601,6 +604,86 @@ func TestADatabaseFromBeforeShareLinks(t *testing.T) {
 		t.Errorf("the list after the upgrade, with its message still waiting: %+v, %v", listed, err)
 	}
 	// A command opens it now.
+	cmd, err := store.OpenForCommand(ctx, dir)
+	if err != nil {
+		t.Fatalf("a command after the upgrade: %v", err)
+	}
+	_ = cmd.Close()
+}
+
+// A database from 0.2.0, before what visitors see of the owner's state was a choice: a
+// link already out keeps showing it, and is marked as shared before the choice, so the
+// owner's dialog can say so; a page that wasn't shared starts hidden. Visitors' revisions
+// start at the state's own, so a tab left open across the upgrade sees none fall. It's
+// built from the migrations 0.2.0 shipped, not from today's schema.
+func TestADatabaseFromBeforeTheChoiceOfWhatVisitorsSee(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, store.File)+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	qs := []string{`CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`}
+	for _, name := range []string{"001_init.sql", "002_share_link.sql", "003_page_state.sql", "004_oauth.sql"} {
+		body, err := os.ReadFile(filepath.Join("migrations", name)) //nolint:gosec // one of the four names above
+		if err != nil {
+			t.Fatal(err)
+		}
+		qs = append(qs, string(body), `INSERT INTO schema_migrations VALUES ('`+name+`', '2026-12-01T10:00:00Z')`)
+	}
+	for _, id := range []string{"pg_shared", "pg_private"} {
+		qs = append(qs,
+			`INSERT INTO pages (id, name, agent, title, style, source, compiled_js, kit_hash, data_schema, sample_data, created_at, updated_at)
+				VALUES ('`+id+`', '`+strings.TrimPrefix(id, "pg_")+`', 'bot', 'T', 'app', 'src', 'js', 'k1', '{"type":"object"}', '{}',
+					'2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z')`,
+			`INSERT INTO page_data (page_id, data, data_as_of, run_status, received_at, revision)
+				VALUES ('`+id+`', '{}', '2026-12-01T11:00:00Z', 'complete', '2026-12-01T11:00:05Z', 1)`,
+			`INSERT INTO page_state (page_id, state, revision, saved_at) VALUES ('`+id+`', '{"picks":["oats"]}', 7, '2026-12-01T12:00:00Z')`)
+	}
+	qs = append(qs, `UPDATE pages SET share_token = 'a-token-from-before-the-upgrade-0123456789abcdef' WHERE id = 'pg_shared'`)
+	for _, q := range qs {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatalf("building the 0.2.0 database: %v\n%.80s", err, q)
+		}
+	}
+	_ = db.Close()
+
+	st, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("the hub on a 0.2.0 database: %v", err)
+	}
+	shared, _ := st.PageByName(ctx, "shared")
+	if !shared.Shared() || !shared.ShowsState || !shared.ShareLegacy || shared.VisitorStateRev != 7 {
+		t.Errorf("a link shared before the upgrade: shows %v, legacy %v, visitors' rev %d",
+			shared.ShowsState, shared.ShareLegacy, shared.VisitorStateRev)
+	}
+	private, _ := st.PageByName(ctx, "private")
+	if private.Shared() || private.ShowsState || private.ShareLegacy || private.VisitorStateRev != 0 {
+		t.Errorf("a page that wasn't shared: shows %v, legacy %v, visitors' rev %d",
+			private.ShowsState, private.ShareLegacy, private.VisitorStateRev)
+	}
+	// The owner's next save reaches the old link's visitors as before.
+	if _, err := st.PutState(ctx, shared.ID, 1, []byte(`{"picks":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if stamp, _ := st.StampOf(ctx, shared.ID); stamp.StateRev != 8 || stamp.VisitorStateRev != 8 {
+		t.Errorf("after a save on the old link: %+v", stamp)
+	}
+	// A new link keeps the choice and the mark; making the choice clears the mark.
+	renewed, err := st.Share(ctx, shared.ID, true, false)
+	if err != nil || !renewed.ShowsState || !renewed.ShareLegacy {
+		t.Errorf("a new link for the old one: shows %v, legacy %v, %v", renewed.ShowsState, renewed.ShareLegacy, err)
+	}
+	chosen, err := st.ShowState(ctx, shared.ID, true, renewed.ShareRev)
+	if err != nil || !chosen.ShowsState || chosen.ShareLegacy || chosen.VisitorStateRev != 8 {
+		t.Errorf("choosing to keep it shown: legacy %v, visitors' rev %d, %v", chosen.ShareLegacy, chosen.VisitorStateRev, err)
+	}
+	_ = st.Close()
+	again, err := store.Open(ctx, dir)
+	if err != nil {
+		t.Fatalf("opening it again: %v", err)
+	}
+	_ = again.Close()
 	cmd, err := store.OpenForCommand(ctx, dir)
 	if err != nil {
 		t.Fatalf("a command after the upgrade: %v", err)

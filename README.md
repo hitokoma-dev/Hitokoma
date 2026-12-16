@@ -148,8 +148,11 @@ hub explains why and keeps the last valid data. Read the schema with
 ## Share it
 
 Choose **Share** for a read-only link. Anyone with the link can see the full
-page data, saved page state and future updates. The sample and owner chat stay
-private. **Stop sharing** or create a replacement link to revoke the old one.
+page data and future updates. What you do on the page (its saved state: ticks,
+picks, what you type into it) stays yours unless you tick **Show what I've done
+on the page**. A link shared before that was a choice shows it until you change
+it. The sample and owner chat stay private. **Stop sharing** or create a
+replacement link to revoke the old one.
 
 For people on other machines, give the hub a dedicated HTTPS address behind
 a tunnel or proxy. Follow the [remote setup instructions](#assistants-in-the-cloud).
