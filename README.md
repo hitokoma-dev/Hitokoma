@@ -29,11 +29,11 @@ written by AI, so it runs in a sealed frame that can't send requests of its own.
 
 <table>
 <tr>
-<td width="50%"><a href="docs/img/cloud-spend.webp"><img src="docs/img/cloud-spend.webp" alt="Cloud spend by service: on course for $28,700 in November, 4% under budget, with where the money goes and what grew since October."></a><br>Cloud costs against a budget · Claude Code</td>
+<td width="50%"><a href="docs/img/incidents-dark.webp"><img src="docs/img/incidents-dark.webp" alt="The incident tracker in dark mode: four open incidents, one of them SEV1, with sparklines of incidents opened and resolved, a chart of those open at the end of each day over two weeks, and a breakdown by severity."></a><br>Open incidents over two weeks · the example in this repo</td>
 <td width="50%"><a href="docs/img/decision.webp"><img src="docs/img/decision.webp" alt="A decision page that recommends DuckDB over PostgreSQL and SQLite for an analytics store, with the criteria that decide it."></a><br>A database decision · Claude Code</td>
 </tr>
 <tr>
-<td width="50%"><a href="docs/img/downloads.webp"><img src="docs/img/downloads.webp" alt="Weekly npm downloads of React, Vue, Svelte and Angular over a year: React draws 5.9 times the other three combined."></a><br>npm downloads over a year · Claude Code</td>
+<td width="50%"><a href="docs/img/downloads.webp"><img src="docs/img/downloads.webp" alt="Weekly npm downloads of React, Vue, Svelte and Angular: each one's weekly figure and growth over 52 weeks, and a line chart of the year in which React climbs far above the rest."></a><br>npm downloads over a year · Claude Code</td>
 <td width="50%"><a href="docs/img/hotel.webp"><img src="docs/img/hotel.webp" alt="A website for Ama no Ie, a made-up nine-room inn on the Noto Peninsula, opening with an illustration of the inn by the sea."></a><br>A website for an inn · Codex</td>
 </tr>
 </table>
