@@ -13,21 +13,32 @@
   <a href="https://github.com/hitokoma-dev/Hitokoma/releases">Releases</a>
 </p>
 
-Ask your assistant to make a page showing this week's deploys. Close the chat.
-Your build pipeline can keep sending results to the page. When a deploy rolls back,
-open **Ask** beside the failed build. Your agent gets the question the next time
-it checks in.
+Ask your assistant for a report, a dashboard, a small app or a website. It publishes
+the page to your own hub, where you can share it read-only and ask the agent about it.
+Your code can keep its data fresh after the chat ends.
 
 [![Watch the demo. The deploy log shows a checkout rollback on Friday and the version it replaced.](docs/img/demo.webp)](https://hitokoma.dev/#how)
 
-Hitokoma runs as one binary on your machine. Connect Claude Code, Codex or another
-MCP client, or use the HTTP API or [Python SDK](sdk/python). The hub stores pages,
-data and conversations locally. You decide which agents can access them.
+Hitokoma runs as one binary on your machine. Claude Code, Codex and other MCP clients
+connect to it, and [the Hitokoma skill](#the-skill) teaches them to make pages. Without
+MCP, use the HTTP API or the [Python SDK](sdk/python). The hub stores pages, data and
+conversations locally, and you decide which agents can reach them. A page is code
+written by AI, so it runs in a sealed frame that can't send requests of its own.
 
-You can also build a tool you use directly. Mark an invoice paid, reload the page
-and the mark stays there. [Try the incident tracker](#try-the-incident-tracker)
-with no model or API subscription. A page can also have a look of its own, such as a
-small website or a slide deck.
+[Try the incident tracker](#try-the-incident-tracker) with no model or API subscription.
+
+<table>
+<tr>
+<td width="50%"><a href="docs/img/cloud-spend.webp"><img src="docs/img/cloud-spend.webp" alt="Cloud spend by service: on course for $28,700 in November, 4% under budget, with where the money goes and what grew since October."></a><br>Cloud costs against a budget · Claude Code</td>
+<td width="50%"><a href="docs/img/decision.webp"><img src="docs/img/decision.webp" alt="A decision page that recommends DuckDB over PostgreSQL and SQLite for an analytics store, with the criteria that decide it."></a><br>A database decision · Claude Code</td>
+</tr>
+<tr>
+<td width="50%"><a href="docs/img/downloads.webp"><img src="docs/img/downloads.webp" alt="Weekly npm downloads of React, Vue, Svelte and Angular over a year: React draws 5.9 times the other three combined."></a><br>npm downloads over a year · Claude Code</td>
+<td width="50%"><a href="docs/img/hotel.webp"><img src="docs/img/hotel.webp" alt="A website for Ama no Ie, a made-up nine-room inn on the Noto Peninsula, opening with an illustration of the inn by the sea."></a><br>A website for an inn · Codex</td>
+</tr>
+</table>
+
+The npm figures come from the registry. The other pages use sample data.
 
 ## Quick start
 
@@ -106,6 +117,35 @@ Use the full path to the program if needed. The website installs it in
 
 </details>
 
+## The skill
+
+[`SKILLS/hitokoma`](SKILLS/hitokoma) shows an assistant how to choose a page's style,
+publish it in a few calls, fix its warnings, check how it looks and answer you on the
+page. It includes two Python scripts for use without MCP.
+
+`hitokoma setup` adds it, once you agree, for the assistants it finds without it,
+usually in `~/.claude/skills` for Claude Code, `~/.cursor/skills` for Cursor and
+`~/.agents/skills` for the others. Run setup again to update its copies; it leaves a
+copy of your own alone. With Docker, or for another assistant:
+
+```sh
+npx skills add -g hitokoma-dev/Hitokoma
+```
+
+Or copy the folder into `~/.claude/skills/` or `~/.agents/skills/`. For pydantic-ai,
+LangChain and the Claude Agent SDK, see
+[`references/frameworks.md`](SKILLS/hitokoma/references/frameworks.md).
+
+<details>
+<summary>Headless runs with <code>codex exec</code> and <code>claude -p</code></summary>
+
+Headless `codex exec` refuses the hub's tools under its default approval policy. To
+approve them, and only them, add `-c mcp_servers.hitokoma.default_tools_approval_mode="approve"`
+(or that setting under `[mcp_servers.hitokoma]` in Codex's config). Headless `claude -p`
+does the same under its default permissions. Add `--allowedTools 'mcp__hitokoma'`.
+
+</details>
+
 ## Try the incident tracker
 
 With the hub running, open a terminal in a checkout of this repository.
@@ -160,32 +200,15 @@ hub explains why and keeps the last valid data. Read the schema with
 
 ## Share it
 
-Choose **Share** for a read-only link. Anyone with the link can see the full
-page data and future updates. What you do on the page (its saved state: ticks,
-picks, what you type into it) stays yours unless you tick **Show what I've done
-on the page**. A link shared before that was a choice shows it until you change
-it. The sample and owner chat stay private. **Stop sharing** or create a
-replacement link to revoke the old one. **New link** keeps your choice;
-**Stop sharing** resets it.
+Choose **Share** for a read-only link. Anyone with it sees the page's full data and
+every update; the sample and your chat stay private. Visitors see what you do on the
+page (ticks, picks, what you type) only if you tick **Show what I've done on the page**.
+Links shared before 0.3.0 show it until you change that. **New link** replaces the
+link and keeps your choice; **Stop sharing** ends it and resets the choice.
 
 For people on other machines, give the hub a dedicated HTTPS address behind
 a tunnel or proxy. Follow the [remote setup instructions](#assistants-in-the-cloud).
 Review the [security model](SECURITY.md) before exposing the hub.
-
-## Let agents see their pages
-
-```sh
-hitokoma preview on
-```
-
-Agents can then use `view_page` to see a page at phone and laptop width, with its errors
-and warnings, and fix what they see. The hub runs the page in headless Chrome on its own
-machine, kept off the network. Drawing it saves nothing, sends no answers and opens no
-links. `hitokoma preview off` stops new pictures; one being drawn can finish.
-`hitokoma preview status` says whether it's on and whether a browser can be found.
-
-It needs Linux with Chrome or Chromium, and a hub that doesn't run as root. The Docker
-image has no browser. If you install Chrome while the hub runs, start the hub again.
 
 ## Answer it
 
@@ -215,15 +238,37 @@ Buttons send a separate action after you confirm. See the
 [chat listener](examples/incident-tracker/answer.py). MCP clients can use
 `wait_for_messages` and `reply`.
 
+## Let agents see their pages
+
+```sh
+hitokoma preview on
+```
+
+Agents can then use `view_page` to see a page at phone and laptop width, with its errors
+and warnings, and fix what they see. The hub runs the page in headless Chrome on its own
+machine, kept off the network. Drawing it saves nothing, sends no answers and opens no
+links. `hitokoma preview off` stops new pictures; one being drawn can finish.
+`hitokoma preview status` says whether it's on and, if it is, whether pages can be
+drawn here.
+
+It needs Linux with Chrome or Chromium, and a hub that doesn't run as root. The Docker
+image has no browser. If you install Chrome while the hub runs, start the hub again.
+
 ## Assistants in the cloud
 
-For a web app using a remote MCP URL, use a dedicated HTTPS address the app
-can reach. On a company network, check with the administrator before making a
-hub reachable from outside. Use your existing proxy or a tunnel you control.
+ChatGPT, Claude, Gemini and Grok on the web connect from their makers' servers, so they
+can't reach a hub on your computer. The hub needs a public HTTPS address first: a tunnel
+such as Tailscale Funnel, or a dedicated hostname behind your own proxy. Assistants on
+your machine, such as Claude Code and Codex, don't need one. On a company network, check
+with the administrator before making the hub reachable from outside.
 
-Replace the example address with yours. For a native installation, run the
-following commands. For Docker, set `HITOKOMA_PUBLIC_URL` on the hub service
-and follow the [Docker instructions](SKILLS/hitokoma/references/connect.md).
+Ask an assistant on your machine:
+
+> Connect Hitokoma to ChatGPT using hitokoma.dev/connect.md
+
+It follows [the connection guide](SKILLS/hitokoma/references/connect.md), which covers
+all four apps and Docker. To do it by hand on a native installation, run these commands
+with your address in place of the example.
 
 ```sh
 hitokoma setup -public-url https://pages.example.com
@@ -252,35 +297,6 @@ to disconnect it, even if you have already removed the connector in the client.
   the proxy or load balancer. With nginx use `proxy_read_timeout 75s; proxy_buffering off;`.
 - Let the assistants' servers through any firewall or WAF in front of the hub.
 - Keep the data folder on a persistent local disk or volume for SQLite.
-
-</details>
-
-## The skill
-
-[`SKILLS/hitokoma`](SKILLS/hitokoma) shows an assistant how to make a page, respond to
-warnings and answer the owner. It includes two Python scripts for use without MCP.
-
-`hitokoma setup` adds it, once you agree, for the assistants it finds without it: in
-`~/.claude/skills` for Claude Code, `~/.cursor/skills` for Cursor, and `~/.agents/skills`,
-which the others read. Run setup again to bring its copies up to date. A copy you put
-there yourself stays as it is, and setup adds none where it would take that copy's place.
-With Docker, or for another assistant:
-
-```sh
-npx skills add -g hitokoma-dev/Hitokoma
-```
-
-Or copy the folder into `~/.claude/skills/` or `~/.agents/skills/`. For pydantic-ai,
-LangChain and the Claude Agent SDK, see
-[`references/frameworks.md`](SKILLS/hitokoma/references/frameworks.md).
-
-<details>
-<summary>Headless runs with <code>codex exec</code> and <code>claude -p</code></summary>
-
-Headless `codex exec` refuses the hub's tools under its default approval policy. To
-approve them, and only them, add `-c mcp_servers.hitokoma.default_tools_approval_mode="approve"`
-(or that setting under `[mcp_servers.hitokoma]` in Codex's config). Headless `claude -p`
-does the same under its default permissions. Add `--allowedTools 'mcp__hitokoma'`.
 
 </details>
 
