@@ -1,6 +1,6 @@
 ---
 name: hitokoma
-description: Work with a Hitokoma hub in few calls. Publish pages the owner opens at a link and can share (dashboards, monitors, reports, briefs, lists to work through, decision pages, small apps and games), send them data, change them, and answer what the owner writes or presses on a page. Use this whenever the user mentions Hitokoma or a Hitokoma page, hub or link; whenever the hub's tools (page_guide, create_page, update_page, push_data, get_page, list_pages, view_page, wait_for_messages, reply) are available and the user wants something they can open at a link; whenever code should send fresh data to a page; and whenever someone asks you to answer a message or button on a page.
+description: Work with a Hitokoma hub in few calls. Publish pages the owner opens at a link and can share (dashboards, monitors, reports, briefs, lists to work through, decision pages, small apps and games, and websites, presentations or any page in a look of its own), send them data, change them, and answer what the owner writes or presses on a page. Use this whenever the user mentions Hitokoma or a Hitokoma page, hub or link; whenever the hub's tools (page_guide, create_page, update_page, push_data, get_page, list_pages, view_page, wait_for_messages, reply) are available and the user wants something they can open at a link; whenever code should send fresh data to a page; and whenever someone asks you to answer a message or button on a page.
 license: Apache-2.0
 ---
 
@@ -46,7 +46,17 @@ packages.
 
 1. **`page_guide(style)`, once per style** (over HTTP, `hk.py guide <style>`; with no
    style it lists them). Pick the style by the page's job and start from the guide's
-   example. It's about 30 KB, so read it whole, once, even if your shell saves it to a
+   example:
+   - `freeform` for a website, a presentation, an interactive essay, or any page the
+     owner asks to look a certain way. It has a look of its own, not the hub's.
+   - `app` for a game, a tool or a list the owner keeps.
+   - The house styles (`brief`, `report`, `monitor`, `records`, `decision`) for a page
+     read for what it found or shows: a dashboard, a review, a list to work through.
+
+   A hub older than this skill may not list `freeform`. Then use `app` with `{}` as its
+   data for such a page. Its guide's rules on the look, and create's warnings about
+   blocks, the headline and colours set by hand, are for the hub's own look, which a
+   page with its own sets aside. It's about 30 KB, so read it whole, once, even if your shell saves it to a
    file first. Use only the blocks and props it names: the hub compiles with esbuild and
    never type-checks, so the kit's source tells you nothing more.
 2. **`create_page`, with the real data in it.**
@@ -104,6 +114,9 @@ refusal says what to fix: fix it and resend.
   `data` with `create_page`, so a shared link opens, and tell the owner that a visitor's
   ticks aren't kept, only theirs, and that visitors see the owner's ticks only if the
   owner chooses that when sharing.
+- A freeform page with nothing to update sends `data_schema` `{"type": "object"}`,
+  `data` `{}` and `data_as_of` `"now"`. Tell the owner which prices, dates or policies
+  on it you made up.
 - Code that refreshes a page uses `send_data` from create's answer: one request, or the
   Python package's `push`, with no model call.
 

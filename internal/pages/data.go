@@ -19,7 +19,7 @@ const MaxChangeNote = 500
 
 // PushIn is one data update from an agent's run: what push_data and PUT …/data take.
 type PushIn struct {
-	Data          json.RawMessage `json:"data,omitempty" jsonschema:"this run's data, matching the page's data_schema, with a fresh headline (an app's data has none). Left out for a failed run"`
+	Data          json.RawMessage `json:"data,omitempty" jsonschema:"this run's data, matching the page's data_schema, with a fresh headline (none for an app or a freeform page). Left out for a failed run"`
 	DataAsOf      string          `json:"data_as_of,omitempty" jsonschema:"when the data was true: \"now\" for data that's true as you send it (the hub stamps the time), or for data gathered earlier, when it was gathered, as an RFC 3339 time with a time zone, such as 2026-11-16T09:00:00Z. Required with data"`
 	RunStatus     string          `json:"run_status,omitempty" jsonschema:"complete (the default), partial (the page shows a warning), or failed with no data: the page keeps its last good data"`
 	NextUpdateDue string          `json:"next_update_due,omitempty" jsonschema:"when the next run should send data; the page says so, and says late once it has passed"`

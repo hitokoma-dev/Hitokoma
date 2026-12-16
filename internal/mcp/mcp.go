@@ -27,9 +27,11 @@ import (
 
 // instructions reach the model where the client shows them; the tools don't rely on it.
 const instructions = "Hitokoma publishes pages that its owner opens at a link and can share. " +
-	"To make one: choose a style for the page's job, read page_guide with that style, then call " +
+	"To make one: choose a style for the page's job (freeform for a website, a presentation or a look " +
+	"the owner asks for; app for a game, a tool or a list), read page_guide with that style, then call " +
 	"create_page, with the page's real data if you have it. A page opens with its conclusion, sent as " +
-	"data.headline on every run (an app works its own out). It is live at once. Made without data, it " +
+	"data.headline on every run (an app works its own out, and a freeform page has a look of its own). " +
+	"It is live at once. Made without data, it " +
 	"shows your sample until data arrives with push_data (an app works on its " +
 	"sample for its owner, but a shared link waits for data). Each result's " +
 	"warnings say what a reader would notice: fix the ones you agree with once, with update_page. " +
@@ -168,7 +170,8 @@ func addPageTools(s *sdk.Server, svc *pages.Service) {
 			"its job (read page_guide with that style first); it's built from hitokoma/blocks, " +
 			"which carry the style; and it opens with its conclusion, a sentence sent as " +
 			"data.headline on every run, not a label (an app works its own out from what the owner did). " +
-			"The hub compiles the TSX, checks the data or the sample " +
+			"A freeform page (a website, a presentation, a look the owner asks for) styles itself instead, " +
+			"and sends {} as data when it has none. The hub compiles the TSX, checks the data or the sample " +
 			"against data_schema, and returns the page's link and how to send its data.",
 		InputSchema: withStyles[pages.CreateIn](true, false),
 	}, func(ctx context.Context, req *sdk.CallToolRequest, _ pages.CreateIn) (*sdk.CallToolResult, pages.PageOut, error) {
@@ -200,7 +203,7 @@ func addPageTools(s *sdk.Server, svc *pages.Service) {
 	sdk.AddTool(s, &sdk.Tool{
 		Name: "push_data",
 		Description: "Send a page's data: what it shows from now on, in the shape of its data_schema, " +
-			"with a fresh headline (an app's data has none) and when the data was true (\"now\" for data " +
+			"with a fresh headline (none for an app or a freeform page) and when the data was true (\"now\" for data " +
 			"that's true as you send it). Open pages show it at once. Data that " +
 			"doesn't match is refused with the reasons, and the page keeps its last good data. The " +
 			"answer says what the page now shows, so there's no need to read the page back. A new " +

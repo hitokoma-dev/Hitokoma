@@ -478,3 +478,33 @@ func TestUpdateAndPush(t *testing.T) {
 		t.Errorf("get_page should carry the edited source: %s", got)
 	}
 }
+
+// A freeform page goes through the tools like any other, with {} as its data, and its
+// guide is freeform's.
+func TestAFreeformPage(t *testing.T) {
+	_, s, _ := setup(t)
+	guide := text(call(t, s, "page_guide", map[string]any{"style": "freeform"}))
+	if !strings.Contains(guide, "## Style: freeform") || strings.Contains(guide, "## Show numbers as shapes") {
+		t.Errorf("the freeform guide: %.200s", guide)
+	}
+	var made pages.PageOut
+	into(t, call(t, s, "create_page", map[string]any{
+		"name": "studio", "agent": "site-builder", "title": "Kiln and Tide", "style": "freeform",
+		"source":      `export default function Studio() { return <div className="min-h-screen bg-[#f3ece1]"><h1>Clay by the harbour</h1></div>; }`,
+		"data_schema": map[string]any{"type": "object"}, "data": map[string]any{}, "data_as_of": "now",
+	}), &made)
+	if made.Revision != 1 || len(made.Warnings) != 0 || made.ShowsSample {
+		t.Errorf("create_page: %+v", made)
+	}
+	var changed pages.PageOut
+	into(t, call(t, s, "update_page", map[string]any{"name": "studio", "base_revision": 1,
+		"edits": []map[string]string{{"old": "Clay by the harbour", "new": "Clay by the sea"}}}), &changed)
+	if changed.Revision != 2 || len(changed.Warnings) != 0 {
+		t.Errorf("update_page: %+v", changed)
+	}
+	var got pages.GetOut
+	into(t, call(t, s, "get_page", map[string]any{"name": "studio"}), &got)
+	if got.Style != "freeform" || string(got.Data) != `{}` || !strings.Contains(got.Source, "Clay by the sea") {
+		t.Errorf("get_page: %+v", got)
+	}
+}

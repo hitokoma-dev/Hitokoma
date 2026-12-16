@@ -60,7 +60,7 @@ type NameIn struct {
 type CreateIn struct {
 	Name       string          `json:"name,omitempty" jsonschema:"the page's address and the name every tool uses for it: lower-case letters, digits and hyphens, such as open-incidents. Left out, it's made from the title. It can't be changed later"`
 	Agent      string          `json:"agent" jsonschema:"who sends the page's data: the name of the code or job that sends it, or your own name when you send it yourself. The page says who made it, and its owner asks by this name. Not a word such as agent or assistant"`
-	Title      string          `json:"title" jsonschema:"the page's title in lists and the browser tab: what it is, such as Cloud costs. The conclusion goes in data.headline"`
+	Title      string          `json:"title" jsonschema:"the page's title in lists and the browser tab: what it is, such as Cloud costs. The conclusion goes in data.headline, but for an app or a freeform page"`
 	Style      string          `json:"style" jsonschema:"the page's style, chosen for its job: the one whose page_guide you read"`
 	Source     string          `json:"source" jsonschema:"the page: one TSX file whose default export is a React component"`
 	DataSchema json.RawMessage `json:"data_schema" jsonschema:"a JSON Schema object for exactly what usePageData returns"`
@@ -193,8 +193,19 @@ func (s *Service) Create(ctx context.Context, in CreateIn) (PageOut, error) {
 // owner asked for, or nothing; made-up figures in it, such as prices, stay the sample too.
 func createNext(style string, hasData bool) string {
 	const share = "Only the owner can share the page with others, with Share on the page."
+	const kept = "Only the owner's changes are kept. A visitor sees them only if the owner chooses that when " +
+		"sharing, and what a visitor does shows only on their own screen and is gone when they reload. "
 	app := style == "app"
 	switch {
+	case hasData && style == "freeform":
+		return "Give the owner page_url: they open it signed in to this hub. The page is live, for them and " +
+			"for anyone they share it with, so there's nothing more to push. Tell the owner what on it you " +
+			"made up, such as names, prices or policies, so they can ask you to change it. " + kept + share
+	case style == "freeform":
+		return "Give the owner page_url: they open it signed in to this hub. It shows your sample for now, " +
+			"and anyone they share it with sees \"Waiting for the first data\". Send its data now with " +
+			"push_data, or {} if it has none, with data_as_of \"now\". Tell the owner what on it you made " +
+			"up, such as names, prices or policies, so they can ask you to change it. " + kept + share
 	case hasData && app:
 		return "Give the owner page_url: they open it signed in to this hub. The app is live with the " +
 			"content you sent as data, for them and for anyone they share it with, so there's nothing more " +

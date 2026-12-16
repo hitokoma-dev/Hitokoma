@@ -33,17 +33,20 @@ func Lint(v store.Layout) []string {
 
 	var out []string
 	// An app is used, not read: it may need no data from the agent, and its headline is the
-	// state of play the page works out, not one the agent writes.
+	// state of play the page works out, not one the agent writes. A freeform page has a
+	// look of its own: the house look's checks (headline, blocks, colours set by hand)
+	// aren't for it, and it may need no data either.
 	app := v.Style == "app"
+	freeform := v.Style == "freeform"
 	readsData := imports.uses(code, "hitokoma", "usePageData")
-	if !readsData && !app {
+	if !readsData && !app && !freeform {
 		out = append(out, "The page never calls usePageData, so the data the agent's code sends won't show: "+
 			"read it with usePageData and render it.")
 	}
 	usesBlocks := imports.from("hitokoma/blocks")
 	noHeadline := false // already reported, so not listed again as unread
 	switch {
-	case app:
+	case app, freeform:
 	case known && !slices.Contains(fields, "headline"):
 		out = append(out, "data_schema has no headline. A page opens with its conclusion: add a required "+
 			"headline string to the data and render it with Headline from hitokoma/blocks.")
@@ -52,7 +55,7 @@ func Lint(v store.Layout) []string {
 			"data.headline with Headline from hitokoma/blocks.")
 		noHeadline = true
 	}
-	if h, ok := sampleHeadline(v.SampleData); ok {
+	if h, ok := sampleHeadline(v.SampleData); ok && !freeform {
 		if n := utf8.RuneCountInString(h); n > LongHeadline {
 			out = append(out, fmt.Sprintf("The sample's headline is %d characters, too long to read at a "+
 				"glance: keep it under %d, about 12 words, with the detail in Headline's lead.", n, MaxHeadline))
@@ -62,11 +65,11 @@ func Lint(v store.Layout) []string {
 				`number in it, such as "4 incidents are open and 1 is critical".`)
 		}
 	}
-	if !usesBlocks {
+	if !usesBlocks && !freeform {
 		out = append(out, "The page uses nothing from hitokoma/blocks, so it won't take its style: build it "+
 			"from Page, Headline, Section and the other blocks in page_guide.")
 	}
-	if found := handSet(code, literals); len(found) > 0 {
+	if found := handSet(code, literals); len(found) > 0 && !freeform {
 		out = append(out, fmt.Sprintf("Colours or sizes set by hand (%s) break dark mode and the style: "+
 			"use the blocks, Status tones and the theme names in page_guide, such as "+
 			"text-muted-foreground and var(--chart-1).", strings.Join(found, ", ")))

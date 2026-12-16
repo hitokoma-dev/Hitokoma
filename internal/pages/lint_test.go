@@ -196,6 +196,22 @@ export default () => { const d = usePageData<{ headline: string; n: number }>();
 import { Headline, Page } from "hitokoma/blocks";
 export default () => { const [n, setN] = usePageState("n", 0); return <Page><Headline title={n + " clicks"} /><button onClick={() => setN(n + 1)}>+1</button></Page>; };`,
 			`{"type":"object","properties":{}}`, `{}`, ""},
+		"a freeform page styles itself, with no data and no headline": {"freeform", `import { usePageState } from "hitokoma";
+export default function Site() { const [n, setN] = usePageState("n", 0); return <div className="min-h-screen bg-[#1b1b1f] text-[#f5f0e6]" style={{ color: "#f5f0e6", fontSize: 18 }}><h1>Welcome</h1><button onClick={() => setN(n + 1)}>{n}</button></div>; }`,
+			`{"type":"object"}`, `{}`, ""},
+		"a freeform page is still told what fails in the frame": {"freeform", `export default function Site() { fetch("/x"); return <div className="bg-[#1b1b1f]">Hi</div>; }`,
+			`{"type":"object"}`, `{}`, "which the sealed frame blocks"},
+		"a freeform page's headline may be its title": {"freeform", `import { usePageData } from "hitokoma";
+export default function Site() { const d = usePageData<{ headline: string }>(); return <h1 className="text-[#f5f0e6]">{d.headline}</h1>; }`,
+			`{"type":"object","properties":{"headline":{"type":"string"}}}`,
+			`{"headline":"Signups"}`, ""},
+		"a freeform page's long headline is its own": {"freeform", `import { usePageData } from "hitokoma";
+export default function Site() { const d = usePageData<{ headline: string }>(); return <h1>{d.headline}</h1>; }`,
+			`{"type":"object","properties":{"headline":{"type":"string"}}}`,
+			`{"headline":"` + strings.Repeat("Slow mornings by the sea, wood-fired bowls and long tables ", 3) + `"}`, ""},
+		"a freeform page is still told what it never reads": {"freeform", `import { usePageData } from "hitokoma";
+export default function Site() { const d = usePageData<{ hours: string }>(); return <p>{d.hours}</p>; }`,
+			`{"type":"object","properties":{"hours":{"type":"string"},"rooms":{"type":"array"}}}`, `{"hours":"9 to 5","rooms":[]}`, "never reads rooms"},
 		"aliased imports count": {"monitor", `import { usePageData as data } from "hitokoma";
 import { Headline as H, Page as P } from "hitokoma/blocks";
 export default () => { const d = data<{ headline: string; n: number }>(); return <P><H title={d.headline} />{d.n}</P>; };`,

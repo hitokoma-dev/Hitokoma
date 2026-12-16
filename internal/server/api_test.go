@@ -203,3 +203,48 @@ func TestEveryOperationHasItsToolAndItsRoute(t *testing.T) {
 		}
 	}
 }
+
+// A freeform page, with no data to update, goes through the agents' routes like any other:
+// made with {} as its data, listed, edited, and framed in its own style for its owner and
+// for anyone they share it with.
+func TestAFreeformPageOverHTTP(t *testing.T) {
+	th := newHub(t)
+	body := `{"name":"studio","agent":"site-builder","title":"Kiln and Tide","style":"freeform",` +
+		`"source":"export default function Studio() { return <div className=\"min-h-screen bg-[#f3ece1]\"><h1>Clay by the harbour</h1></div>; }",` +
+		`"data_schema":{"type":"object"},"data":{},"data_as_of":"now"}`
+	rec := th.asAgent(t, http.MethodPost, "/api/v1/pages", body)
+	var made pages.PageOut
+	if err := json.Unmarshal(rec.Body.Bytes(), &made); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(made.Warnings) != 0 || made.ShowsSample || !strings.Contains(made.Next, "made up") {
+		t.Errorf("a freeform page with its data: %+v", made)
+	}
+	if rec := th.asAgent(t, http.MethodGet, "/api/v1/pages", ""); !strings.Contains(rec.Body.String(), `"name":"studio"`) {
+		t.Errorf("the list: %s", rec.Body.String())
+	}
+	rec = th.asAgent(t, http.MethodPatch, "/api/v1/pages/studio",
+		`{"base_revision":1,"edits":[{"old":"Clay by the harbour","new":"Clay by the sea"}]}`)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"revision":2`) {
+		t.Fatalf("an edit: %d %s", rec.Code, rec.Body.String())
+	}
+
+	p, err := th.Pages.Store.PageByName(t.Context(), "studio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := th.do(t, *th.frame(t, "studio", p.ID, 2)); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `data-style="freeform"`) || !strings.Contains(rec.Body.String(), "Clay by the sea") {
+		t.Errorf("the owner's frame: %d", rec.Code)
+	}
+	visitor := th.openLink(t, "studio", th.share(t, "studio", p.ID, "on"))
+	rec = th.do(t, req{path: "/shared/studio/data", cookie: visitor})
+	var view pages.View
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || string(view.Delivery.Data) != `{}` || view.Delivery.Waiting {
+		t.Errorf("a visitor's data: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := th.do(t, visitorFrame("studio", p.ID, 2, visitor)); rec.Code != http.StatusOK ||
+		!strings.Contains(rec.Body.String(), `data-style="freeform"`) {
+		t.Errorf("a visitor's frame: %d", rec.Code)
+	}
+}

@@ -48,6 +48,8 @@ printf 'Authorization: Bearer %s' "$(cat "$dir/key")" |
   - otherwise RFC 3339 with a zone, such as `2026-11-16T09:00:00Z`;
   - required whenever data is sent.
 - A page stores the JSON you send exactly: key order and every digit. Send ids as text.
+- A page with nothing to update, such as a `freeform` website, sends `data_schema`
+  `{"type": "object"}`, `data` `{}` and `data_as_of` `"now"`.
 - A failed run is `{"run_status": "failed", "change_note": "…"}` with no data. The page
   keeps its last good data.
 

@@ -73,8 +73,10 @@ type Service struct {
 }
 
 // Styles are the looks a page can choose, one per job a page does. The hub applies the
-// style (kit/src/styles.css); the guide for each is in internal/guide/text/.
-var Styles = []string{"brief", "report", "monitor", "records", "decision", "app"}
+// style (kit/src/styles.css); the guide for each is in internal/guide/text/. A freeform
+// page takes only the hub's base (its fonts, and its colours until it sets its own) and
+// styles itself. The order is the order the guide lists them in.
+var Styles = []string{"brief", "report", "monitor", "records", "decision", "app", "freeform"}
 
 // IsStyle reports whether s is a style a page may have.
 func IsStyle(s string) bool { return slices.Contains(Styles, s) }

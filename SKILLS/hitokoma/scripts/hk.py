@@ -205,7 +205,16 @@ def view(hub: Hub, args) -> None:
     asked = {"width": args.width, "screen": args.screen, "screens": args.screens}
     query = urllib.parse.urlencode({k: v for k, v in asked.items() if v})
     path = f"/api/v1/pages/{urllib.parse.quote(args.page, safe='')}/view"
-    answer = json.loads(hub.call("GET", path + ("?" + query if query else ""))[1])
+    try:
+        answer = json.loads(hub.call("GET", path + ("?" + query if query else ""))[1])
+    except Refused as err:
+        if err.status == 404 and "no such route" in str(err):
+            raise Refused(
+                "this hub is older than this script and doesn't draw pages: skip looking at "
+                "the page, and ask the owner to look at it, at a phone's width too",
+                404,
+            ) from None
+        raise
     out = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="hitokoma-view-"))
     out.mkdir(parents=True, exist_ok=True)
     print(answer["report"])

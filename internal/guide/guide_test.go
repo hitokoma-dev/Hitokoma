@@ -127,3 +127,43 @@ func TestTheGuideNamesNothingThatIsGone(t *testing.T) {
 		}
 	}
 }
+
+// A freeform page has a look of its own: its guide leaves out the house look, every
+// section of it and the words core.md marks for it, and the house styles' guides leave out
+// freeform's.
+func TestTheHouseLookIsLeftOutOfFreeform(t *testing.T) {
+	g := Load([]string{"hitokoma", "hitokoma/blocks"})
+	heading := regexp.MustCompile(`(?m)^## .+$`)
+	house, free := heading.FindAllString(Read("house"), -1), heading.FindAllString(Read("freeform-look"), -1)
+	if len(house) < 5 || len(free) < 2 {
+		t.Fatalf("the looks' sections: %q, %q", house, free)
+	}
+	for _, style := range pages.Styles {
+		text := g.Text(style)
+		own, other := house, free
+		if style == Freeform {
+			own, other = free, house
+		}
+		for _, h := range own {
+			if !strings.Contains(text, h+"\n") {
+				t.Errorf("the %s guide is missing %q", style, h)
+			}
+		}
+		for _, h := range other {
+			if strings.Contains(text, h+"\n") {
+				t.Errorf("the %s guide has %q, from the other look", style, h)
+			}
+		}
+	}
+	for _, words := range []string{"including `headline`", "a colour set by hand", "smaller than `text-sm`", "`Findings`"} {
+		if strings.Contains(g.Text(Freeform), words) {
+			t.Errorf("the freeform guide says %q, which is for the house look", words)
+		}
+		if !strings.Contains(g.Text("brief"), words) {
+			t.Errorf("the brief guide no longer says %q", words)
+		}
+	}
+	if !strings.Contains(g.Text(Freeform), "nothing is sent") || strings.Contains(g.Text("brief"), "This form is a preview") {
+		t.Error("the words marked for freeform went to the wrong guide")
+	}
+}
