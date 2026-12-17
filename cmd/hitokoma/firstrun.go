@@ -63,9 +63,14 @@ func setUpFirst(dir string, stderr io.Writer) (hub local.Hub, ok bool, err error
 		return local.Hub{}, false, nil
 	}
 	// The folder will hold the key and every page: private to its owner, as the hub makes
-	// one, even if it was there already.
-	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder: its owner needs the execute bit to open it
-		return local.Hub{}, false, fmt.Errorf("couldn't make %s private to you (%w): point -data-dir at a folder of your own", dir, err)
+	// one, even if it was there already and empty. A folder with other things in it is
+	// someone's own, and keeps its permissions.
+	if empty, err := holdsOnlyTheLock(dir); err != nil {
+		return local.Hub{}, false, err
+	} else if empty {
+		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder: its owner needs the execute bit to open it
+			return local.Hub{}, false, fmt.Errorf("couldn't make %s private to you (%w): point -data-dir at a folder of your own", dir, err)
+		}
 	}
 	// A hub for this machine alone, whatever this process was started with: a sign-in page
 	// opens only for an address on this machine.
@@ -114,6 +119,15 @@ func setUpFirst(dir string, stderr io.Writer) (hub local.Hub, ok bool, err error
 	}
 	_, _ = fmt.Fprintf(stderr, "Hitokoma's hub started. To sign in, run: %s\n", login)
 	return hub, true, nil
+}
+
+// holdsOnlyTheLock says whether dir is empty but for the setup lock.
+func holdsOnlyTheLock(dir string) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, err
+	}
+	return len(entries) == 1 && entries[0].Name() == setupLock, nil
 }
 
 // lockSetup takes the setup lock in dir. mine is false when another start holds it; a lock

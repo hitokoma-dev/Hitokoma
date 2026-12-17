@@ -131,8 +131,33 @@ func TestTheFirstRunWithoutABrowser(t *testing.T) {
 		!strings.Contains(stderr.String(), "To sign in, run: ") {
 		t.Errorf("no browser, and the command to sign in: %v, %q, %q", err, opened(), stderr)
 	}
-	if info, err := os.Stat(dir); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o700) {
-		t.Errorf("the folder's mode: %v, %v", info.Mode(), err)
+	if info, err := os.Stat(dir); err != nil {
+		t.Error(err)
+	} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+		t.Errorf("the folder's mode: %v", info.Mode())
+	}
+}
+
+// A folder with other things in it is someone's own: a first start set up there leaves
+// its permissions as they were.
+func TestTheFirstRunKeepsAFoldersPermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("permission bits")
+	}
+	dir, _ := firstRunHere(t)
+	if err := os.Mkdir(dir, 0o755); err != nil { //nolint:gosec // a folder open to others, on purpose
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HITOKOMA_NO_OPEN", "1")
+	cs, _ := firstRun(t, dir)
+	if _, err := cs.ListTools(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0o755 {
+		t.Errorf("the folder's mode: %v, %v", info, err)
 	}
 }
 
