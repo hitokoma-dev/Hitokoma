@@ -317,10 +317,11 @@ var openBrowser = func(address string) error {
 	// The address is the hub's own sign-in link, and each opener is a fixed program.
 	opener, args := "xdg-open", []string{address}
 	switch runtime.GOOS {
+	// By their whole paths, so that nothing else on PATH gets the link.
 	case "darwin":
-		opener = "open"
+		opener = "/usr/bin/open"
 	case "windows":
-		opener, args = "rundll32", []string{"url.dll,FileProtocolHandler", address}
+		opener, args = windowsOpener(), []string{"url.dll,FileProtocolHandler", address}
 	default:
 		// With no desktop the opener may start a text browser in this very terminal.
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
@@ -333,6 +334,15 @@ var openBrowser = func(address string) error {
 	}
 	go func() { _ = cmd.Wait() }()
 	return nil
+}
+
+// windowsOpener is the whole path of the program that opens an address on Windows.
+func windowsOpener() string {
+	root := os.Getenv("SystemRoot")
+	if !filepath.IsAbs(root) {
+		root = `C:\Windows`
+	}
+	return filepath.Join(root, "System32", "rundll32.exe")
 }
 
 // signInURL is a sign-in link. Its token comes after the #, the one part of an address a

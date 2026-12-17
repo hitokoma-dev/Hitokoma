@@ -90,8 +90,8 @@ func TestOnlyThePackagesAreReplaced(t *testing.T) {
 	out := t.TempDir()
 	o := Options{Source: program.Source{Root: "../..", Version: "0.0.1-test"}, Out: out}
 	own := filepath.Join(out, "own.txt")
-	stale := filepath.Join(out, "linux-x64", "bin", "hitokoma")
-	if err := errors.Join(put(own, nil, 0o600), Build(o), put(stale, nil, 0o600), put(filepath.Join(out, "linux-x64", "package.json"), nil, 0o600), Build(o)); err != nil {
+	stale := filepath.Join(out, "hitokoma", "bin", "stale.js")
+	if err := errors.Join(put(own, nil, 0o600), Build(o), put(stale, nil, 0o600), Build(Options{Source: o.Source, Out: out, Systems: nil})); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(own); err != nil {
@@ -100,8 +100,13 @@ func TestOnlyThePackagesAreReplaced(t *testing.T) {
 	if _, err := os.Stat(stale); err == nil {
 		t.Error("a package from before is still there")
 	}
-	mine := filepath.Join(out, "linux-x64", "notes.txt")
-	if err := put(mine, nil, 0o600); err != nil {
+	// This very repository, cloned as hitokoma.
+	checkout, err := os.ReadFile("../../package.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(out, "hitokoma", "notes.txt")
+	if err := errors.Join(put(mine, nil, 0o600), put(filepath.Join(out, "hitokoma", "package.json"), checkout, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	if err := Build(o); err == nil || !strings.Contains(err.Error(), "give -out another folder") {

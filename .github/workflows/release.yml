@@ -10,9 +10,9 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# One at a time: two at once could leave the older one as npm's latest.
+# One at a time for a tag: a run by hand waits for the one it finishes.
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
       - name: The tag
         run: |
-          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
             exit 1
           fi
@@ -48,6 +48,8 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # This tag, whatever others are on the commit.
+          GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
       # Attested: the files people download, so `gh attestation verify <file> --repo
       # hitokoma-dev/Hitokoma` shows they were built here, from this tag.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -108,7 +110,7 @@ jobs:
       # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
       - name: The tag
         run: |
-          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
             exit 1
           fi
@@ -128,11 +130,13 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26
+          # This very version: another may pack the same files into other bytes, which a run
+          # by hand would take for another build.
+          node-version: 26.12.1
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: go run ./packaging/npm -version "${GITHUB_REF_NAME#v}" -commit "$(git rev-parse --short HEAD)"
-      - run: node packaging/npm/publish.mjs build/npm
+      - run: node packaging/npm/publish.mjs build/npm --provenance
 
   # The release's entry in the MCP Registry, pointing at its bundle and its npm package,
   # which the registry looks up: it runs once npm has them. A job of its own, so that a
@@ -154,7 +158,7 @@ jobs:
       # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
       - name: The tag
         run: |
-          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
             exit 1
           fi

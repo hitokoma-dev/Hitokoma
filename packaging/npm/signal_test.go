@@ -36,7 +36,16 @@ func TestEndingTheLauncherEndsTheProgram(t *testing.T) {
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	_ = cmd.Wait()
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Errorf("a hub asked to stop ends well: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the launcher is still running")
+	}
 	if err := syscall.Kill(pid, 0); err == nil {
 		t.Errorf("the launcher ended, and the program, process %d, is still running", pid)
 	}

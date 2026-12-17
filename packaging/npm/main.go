@@ -13,8 +13,11 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/hitokoma-dev/hitokoma/packaging/internal/program"
 )
@@ -116,13 +119,12 @@ func Build(o Options) error {
 		folders = append(folders, s.Folder())
 	}
 	for _, folder := range folders {
-		old := filepath.Join(out, folder)
-		if _, err := os.Stat(old); err == nil {
-			if _, err := os.Stat(filepath.Join(old, "package.json")); err != nil {
-				return fmt.Errorf("%s isn't a package made here: give -out another folder", old)
-			}
+		if old := filepath.Join(out, folder); !replaceable(old) {
+			return fmt.Errorf("%s isn't a package made here: give -out another folder", old)
 		}
-		if err := os.RemoveAll(old); err != nil {
+	}
+	for _, folder := range folders {
+		if err := os.RemoveAll(filepath.Join(out, folder)); err != nil {
 			return err
 		}
 	}
@@ -162,6 +164,21 @@ func Build(o Options) error {
 		}
 	}
 	return nil
+}
+
+// replaceable says whether folder holds a package Build made, or nothing is there. A checkout
+// of this repository is a folder named hitokoma too, with a package.json of that name.
+func replaceable(folder string) bool {
+	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	body, err := os.ReadFile(filepath.Join(folder, "package.json")) //nolint:gosec // the folder this was asked to fill
+	if err != nil {
+		return false
+	}
+	var p packageJSON
+	return json.Unmarshal(body, &p) == nil && slices.Equal(p.Files, []string{"bin"}) &&
+		(p.MCPName != "" || strings.HasPrefix(p.Name, "@hitokoma/"))
 }
 
 // write writes a package's package.json in its folder.

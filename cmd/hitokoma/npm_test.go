@@ -93,6 +93,13 @@ func TestOwnNameFromNpm(t *testing.T) {
 		t.Errorf("a project's own copy is named %q, want %q", got, want)
 	}
 
+	if runtime.GOOS != "windows" {
+		onPath(t, filepath.Join(t.TempDir(), "bin"), launcher)
+		if got, want := ownName(), "npx -y hitokoma@"+version.Version; got != want {
+			t.Errorf("a project's own copy, linked to from PATH, is named %q, want %q", got, want)
+		}
+	}
+
 	installed := filepath.Join(t.TempDir(), "_npx", "hitokoma")
 	runFrom(t, installed)
 	if got := ownName(); got != quoted(installed) {

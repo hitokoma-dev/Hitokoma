@@ -49,7 +49,14 @@ test(
 
 test("a project's own commands are off the program's PATH", options, (t) => {
   const launcher = installed(t, { program: "console.log(process.env.PATH)" });
-  const path = ["/work/app/node_modules/.bin", "/work/node_modules/.bin/", "/usr/bin", "/bin"];
+  const path = [
+    "/work/app/node_modules/.bin",
+    "/work/node_modules/.bin/",
+    "\\work\\Node_Modules\\.BIN\\",
+    '"/work/my app/node_modules/.bin"',
+    "/usr/bin",
+    "/bin",
+  ];
   const ran = spawnSync(process.execPath, [launcher], {
     env: { PATH: path.join(delimiter) },
     encoding: "utf8",
@@ -74,7 +81,11 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       program: "console.log(process.pid); setInterval(() => {}, 1e3);",
     });
     const command = spawn(process.execPath, [launcher], { stdio: ["ignore", "pipe", "inherit"] });
-    const pid = await new Promise((done) => command.stdout.once("data", (d) => done(Number(d))));
+    t.after(() => command.kill("SIGKILL"));
+    const late = new Promise((done) => setTimeout(done, 10_000, "still running").unref());
+    const started = new Promise((done) => command.stdout.once("data", (d) => done(Number(d))));
+    const pid = await Promise.race([started, late]);
+    assert.ok(pid > 0, "the program didn't start");
     const alive = () => {
       try {
         return process.kill(pid, 0);
@@ -83,13 +94,11 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       }
     };
     t.after(() => {
-      command.kill("SIGKILL");
       if (alive()) process.kill(pid, "SIGKILL");
     });
     assert.ok(alive());
     const ended = new Promise((done) => command.once("exit", (code) => done(code)));
     command.kill(signal);
-    const late = new Promise((done) => setTimeout(done, 10_000, "still running").unref());
     const numbers = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
     assert.equal(await Promise.race([ended, late]), 128 + numbers[signal]);
     assert.ok(!alive());

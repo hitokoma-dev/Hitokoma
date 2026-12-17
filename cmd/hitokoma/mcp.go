@@ -96,14 +96,8 @@ func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stder
 				"Stop that program, or move the hub to a free port: %s -addr 127.0.0.1:8181\n", hub.URL, command(dir, "setup"))
 			return 1
 		case runs != version.Version:
-			// It works, with that hub's tools. Restarting it is the owner's to do, since other
-			// assistants use it too: setup does.
-			bring := command(dir, "setup")
-			if public, known := publicElsewhere(dir); known && public != "" {
-				bring = startLine(dir)
-			}
-			_, _ = fmt.Fprintf(stderr, "The running hub is Hitokoma %s, and this is %s. To bring the hub to this version, run: %s\n",
-				runs, version.Version, bring)
+			// It works, with that hub's tools.
+			_, _ = fmt.Fprintln(stderr, otherVersion(dir, runs))
 		}
 	}
 	link := &hubLink{dir: dir, key: hub.Key}
@@ -112,6 +106,24 @@ func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stder
 		return 1
 	}
 	return 0
+}
+
+// otherVersion says what to do about a running hub of another version than this program's.
+// Restarting an older one is the owner's to do, since other assistants use it too: setup
+// does. A newer one stays: an older program may not open its database.
+func otherVersion(dir, runs string) string {
+	said := fmt.Sprintf("The running hub is Hitokoma %s, and this is %s.", runs, version.Version)
+	switch {
+	case version.Newer(version.Version, runs):
+		bring := command(dir, "setup")
+		if public, known := publicElsewhere(dir); known && public != "" {
+			bring = startLine(dir)
+		}
+		return said + " To bring the hub to this version, run: " + bring
+	case version.Newer(runs, version.Version):
+		return said + " Update this one: the hub is newer."
+	}
+	return said
 }
 
 // explain says what to do about a hub that couldn't be reached or refused the key. It goes

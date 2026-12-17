@@ -28,7 +28,8 @@ if (!(name in versions)) {
 let folder;
 try {
   const found = require.resolve(`${name}/package.json`);
-  if (require(found).version === versions[name]) folder = dirname(found);
+  const there = require(found);
+  if (there.name === name && there.version === versions[name]) folder = dirname(found);
 } catch {
   // Not installed: said below.
 }
@@ -48,7 +49,9 @@ for (const key of Object.keys(env)) {
   if (key.toUpperCase() !== "PATH") continue;
   env[key] = env[key]
     .split(delimiter)
-    .filter((dir) => !/(^|[\\/])node_modules[\\/]\.bin[\\/]?$/.test(dir))
+    .filter(
+      (dir) => !/(^|[\\/])node_modules[\\/]+\.bin[\\/]*$/i.test(dir.replaceAll('"', "").trim()),
+    )
     .join(delimiter);
 }
 

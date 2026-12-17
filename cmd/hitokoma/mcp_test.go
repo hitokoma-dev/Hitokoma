@@ -761,15 +761,24 @@ func olderHub(t *testing.T) (dir string) {
 	return dir
 }
 
-// An assistant still works with a hub of another version, and is told how the owner brings
-// that hub to this one: it may have been running since before an update.
+// An assistant still works with a hub of another version. An older hub may have been
+// running since before an update, and the assistant is told how the owner brings it to this
+// one. A newer hub is never to be taken back.
 func TestAHubOfAnotherVersion(t *testing.T) {
 	dir := olderHub(t)
-	var stderr bytes.Buffer
-	code := mcpCommand([]string{"-data-dir", dir}, io.NopCloser(strings.NewReader("")), nopWriteCloser{io.Discard}, &stderr)
-	want := "The running hub is Hitokoma 0.3.0, and this is " + version.Version + ". To bring the hub to this version, run: " + command(dir, "setup")
-	if code != 0 || !strings.Contains(stderr.String(), want) {
-		t.Errorf("the command: %d %q, want %q", code, stderr.String(), want)
+	was := version.Version
+	t.Cleanup(func() { version.Version = was })
+	for this, want := range map[string]string{
+		"0.4.1":      "and this is 0.4.1. To bring the hub to this version, run: " + command(dir, "setup") + "\n",
+		"0.3.0-rc.1": "and this is 0.3.0-rc.1. Update this one: the hub is newer.\n",
+		"dev":        "and this is dev.\n",
+	} {
+		version.Version = this
+		var stderr bytes.Buffer
+		code := mcpCommand([]string{"-data-dir", dir}, io.NopCloser(strings.NewReader("")), nopWriteCloser{io.Discard}, &stderr)
+		if code != 0 || stderr.String() != "The running hub is Hitokoma 0.3.0, "+want {
+			t.Errorf("%s: %d %q, want %q", this, code, stderr.String(), want)
+		}
 	}
 }
 

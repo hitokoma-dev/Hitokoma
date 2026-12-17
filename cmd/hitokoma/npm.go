@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -38,29 +39,31 @@ func passingSelf() bool {
 func npxLine() string { return "npx -y hitokoma@" + version.Version }
 
 // npmLauncher says whether found, the hitokoma on PATH, is the launcher of the global npm
-// install that path, this program, belongs to. On macOS and Linux it's a link into the
-// package; on Windows a .cmd file beside node_modules.
+// install that path, this program, belongs to. npm lays a global install out in one way: on
+// macOS and Linux bin/hitokoma is a link into lib/node_modules beside bin, and on Windows
+// hitokoma.cmd is beside node_modules. A link made by hand to one project's copy is neither.
 func npmLauncher(found, path string) bool {
-	if filepath.Base(filepath.Dir(found)) == ".bin" {
-		return false // one project's own, on PATH only while npm runs
-	}
-	modules := filepath.Join(filepath.Dir(found), "node_modules")
-	if to, err := filepath.EvalSymlinks(found); err == nil {
-		if before, ok := strings.CutSuffix(to, filepath.FromSlash("/hitokoma/bin/hitokoma.js")); ok {
-			modules = before
+	real := func(path string) string {
+		if to, err := filepath.EvalSymlinks(path); err == nil {
+			return to
 		}
+		return path
 	}
-	if to, err := filepath.EvalSymlinks(modules); err == nil {
-		modules = to
-	}
-	if to, err := filepath.EvalSymlinks(path); err == nil {
-		path = to
+	bin := real(filepath.Dir(found))
+	modules := real(filepath.Join(filepath.Dir(bin), "lib", "node_modules"))
+	if runtime.GOOS == "windows" {
+		modules = real(filepath.Join(bin, "node_modules"))
+		if !strings.EqualFold(filepath.Base(found), "hitokoma.cmd") {
+			return false
+		}
+	} else if real(found) != real(filepath.Join(modules, "hitokoma", "bin", "hitokoma.js")) {
+		return false
 	}
 	// npm puts the program's own package inside hitokoma's, or beside it.
-	in, err := filepath.Rel(modules, path)
+	in, err := filepath.Rel(modules, real(path))
 	if err != nil {
 		return false
 	}
 	first, _, _ := strings.Cut(filepath.ToSlash(in), "/")
-	return first == "hitokoma" || first == "@hitokoma"
+	return strings.EqualFold(first, "hitokoma") || strings.EqualFold(first, "@hitokoma")
 }

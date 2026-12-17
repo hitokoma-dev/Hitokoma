@@ -370,7 +370,9 @@ start the local hub. To bring back a hub with a public address, run the same
   isn't signed with an Apple Developer ID; if macOS won't run it, use the installer.
 - A hub that `npx` started also keeps running after the app closes, unless Windows ends it
   with the app. `npx -y hitokoma stop` stops it, `npx -y hitokoma login` signs you in again,
-  and `npx -y hitokoma@latest setup` brings it to the newest version.
+  and `npx -y hitokoma@latest setup` brings it to the newest version. In a project that has
+  a `hitokoma` package of its own, `npx` runs that one: install Hitokoma if you work in
+  projects you don't trust.
 
 ## Develop
 

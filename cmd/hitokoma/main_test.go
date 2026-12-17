@@ -75,6 +75,17 @@ func TestOwnName(t *testing.T) {
 	}
 }
 
+// The browser's opener is where each system keeps it.
+func TestTheOpenerIsThere(t *testing.T) {
+	opener := map[string]string{"darwin": "/usr/bin/open", "windows": windowsOpener()}[runtime.GOOS]
+	if opener == "" {
+		t.Skip("found on PATH here")
+	}
+	if _, err := os.Stat(opener); err != nil {
+		t.Error(err)
+	}
+}
+
 // startedHub is a data directory a hub has started on, at the given public address.
 func startedHub(t *testing.T, public string) (dir string, st *store.Store) {
 	t.Helper()

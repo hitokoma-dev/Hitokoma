@@ -5,7 +5,7 @@
 // each system's package goes first, and `hitokoma`, which asks for them, last. A run that
 // stopped partway can be run again: what npm has is left alone.
 //
-//   node packaging/npm/publish.mjs [folder, build/npm unless given] [npm publish's own flags]
+//   node packaging/npm/publish.mjs [folder, build/npm unless given] [--dry-run] [--provenance]
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -16,6 +16,16 @@ const registry = (process.env.npm_config_registry ?? "https://registry.npmjs.org
   /\/$/,
   "",
 );
+
+/** The systems with a package: the ones packaging/npm/main.go makes. */
+const SYSTEMS = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm64",
+  "linux-x64",
+  "win32-arm64",
+  "win32-x64",
+];
 
 function stop(message) {
   console.error(message);
@@ -46,31 +56,38 @@ async function onNpm(name) {
 
 /** The packages in the folder, the systems' first, each with its folder and package.json. */
 function packages(made) {
-  const read = (folder) => {
-    const file = join(made, folder, "package.json");
-    if (!existsSync(file))
-      stop(`${file} isn't there. Make the packages again: go run ./packaging/npm`);
-    return { folder: join(made, folder), ...JSON.parse(readFileSync(file, "utf8")) };
+  const again = "Make the packages again: go run ./packaging/npm";
+  const read = (folder, name, program) => {
+    const at = join(made, folder);
+    const file = join(at, "package.json");
+    if (!existsSync(file)) stop(`${file} isn't there. ${again}`);
+    const p = { folder: at, ...JSON.parse(readFileSync(file, "utf8")) };
+    if (p.name !== name || !existsSync(join(at, "bin", program)))
+      stop(`${at} isn't ${name} with its program. ${again}`);
+    return p;
   };
-  const main = read("hitokoma");
-  const systems = Object.entries(main.optionalDependencies).map(([name, version]) => {
-    const p = read(name.split("/")[1]);
-    const program = join(p.folder, "bin", p.os?.[0] === "win32" ? "hitokoma.exe" : "hitokoma");
+  const main = read("hitokoma", "hitokoma", "hitokoma.js");
+  const systems = SYSTEMS.map((system) => {
+    const [os, cpu] = system.split("-");
+    const name = `@hitokoma/${system}`;
+    const p = read(system, name, os === "win32" ? "hitokoma.exe" : "hitokoma");
+    const asked = main.optionalDependencies?.[name];
     if (
-      p.name !== name ||
-      p.version !== version ||
-      version !== main.version ||
-      !existsSync(program)
+      p.version !== main.version ||
+      asked !== main.version ||
+      p.os?.[0] !== os ||
+      p.cpu?.[0] !== cpu
     )
-      stop(
-        `${p.folder} isn't ${name} ${main.version} with its program. Make the packages again: go run ./packaging/npm`,
-      );
+      stop(`${p.folder} isn't ${name} as hitokoma ${main.version} asks for it. ${again}`);
     return p;
   });
   return [...systems, main];
 }
 
 const [given, ...flags] = process.argv.slice(2);
+// The tag and the registry are this script's to choose: they're what it checks against.
+const other = flags.find((flag) => !/^--(dry-run|provenance|otp=\d+)$/.test(flag));
+if (other) stop(`${other} isn't a flag this takes: --dry-run, --provenance or --otp=<code>`);
 const made = resolve(given ?? "build/npm");
 const packed = mkdtempSync(join(tmpdir(), "hitokoma-npm-"));
 process.on("exit", () => rmSync(packed, { recursive: true, force: true }));
@@ -90,29 +107,37 @@ for (const p of all) {
   const file = join(packed, filename);
   const integrity = `sha512-${createHash("sha512").update(readFileSync(file)).digest("base64")}`;
   const there = await onNpm(p.name);
-  const has = there?.versions?.[version]?.dist.integrity;
-  if (has === integrity) {
-    console.log(`npm has ${p.name} ${version} already`);
-    continue;
-  }
-  if (has)
+  const has = there?.versions?.[version];
+  const tagged = there?.["dist-tags"]?.[tag];
+  if (has && has.dist?.integrity !== integrity)
     stop(
       `npm has ${p.name} ${version} with other contents, and a version there can't be changed. ` +
-        "Nothing was published; release a new version.",
+        "Nothing was published. If the same Node and npm made these, release a new version.",
     );
-  const latest = there?.["dist-tags"]?.latest;
-  if (tag === "latest" && latest && newer(latest, version))
+  if (has) {
+    console.log(`npm has ${p.name} ${version} already`);
+    if (tagged !== version && !(tagged && newer(tagged, version)))
+      console.error(
+        `Its "${tag}" is ${tagged ?? "unset"}. To move it: npm dist-tag add ${p.name}@${version} ${tag}`,
+      );
+    continue;
+  }
+  if (tagged && newer(tagged, version))
     stop(
-      `npm's latest ${p.name} is ${latest}, newer than ${version}. Nothing was published: ` +
+      `npm's ${tag} ${p.name} is ${tagged}, newer than ${version}. Nothing was published: ` +
         "it would become what people install.",
     );
-  send.push({ name: p.name, file, fresh: !there });
+  send.push({ name: p.name, file });
 }
-// A name npm has never seen can still be refused, so a new `hitokoma` goes first: nobody
-// installs it yet.
-if (send.at(-1)?.name === "hitokoma" && send.at(-1).fresh) send.unshift(send.pop());
-for (const { file } of send) {
-  execFileSync("npm", ["publish", file, "--access", "public", "--tag", tag, ...flags], {
-    stdio: "inherit",
-  });
+const to = [`--registry=${registry}/`, `--@hitokoma:registry=${registry}/`];
+for (const { name, file } of send) {
+  try {
+    execFileSync("npm", ["publish", file, "--access", "public", "--tag", tag, ...to, ...flags], {
+      stdio: "inherit",
+    });
+  } catch {
+    stop(
+      `npm didn't take ${name} ${version}. Once that's put right, run this again: it sends what's left.`,
+    );
+  }
 }

@@ -257,6 +257,13 @@ func TestTheAllowScreenRefuses(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "hitokoma login") || strings.Contains(rec.Body.String(), `name="request"`) {
 		t.Errorf("signed out: %d %s", rec.Code, rec.Body)
 	}
+	// With the command the hub was told, for one the usual command doesn't reach.
+	from := "npx -y hitokoma@1.2.3 login"
+	npx := &oauthHub{testHub: h.with(New(Options{Log: slog.New(slog.DiscardHandler), Pages: h.Pages, Kit: h.Kit,
+		PublicURL: "https://" + oauthHost, LoginCommand: from}))}
+	if body := npx.get(t, "/oauth/authorize?"+base.Encode(), nil).Body.String(); !strings.Contains(body, ">"+from+"</code>") {
+		t.Errorf("signed out of a hub from npx: %s", body)
+	}
 	// A request signed for one session can't be pressed in another.
 	m := requestField.FindStringSubmatch(h.get(t, "/oauth/authorize?"+base.Encode(), h.session).Body.String())
 	link, _ := h.Store.NewSignInLink(t.Context(), time.Minute)

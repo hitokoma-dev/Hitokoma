@@ -50,6 +50,10 @@ def session(argv, env):
     late.start()
     try:
         return talk(proc)
+    except BaseException:
+        if proc.poll() is None:
+            end()
+        raise
     finally:
         late.cancel()
 
@@ -91,16 +95,17 @@ def talk(proc):
 
 
 def hub(home):
-    """The process of the hub in home, and what its sign-in screen says, which anyone gets."""
+    """The hub in home: its process, its version, and its sign-in screen, which anyone gets."""
     data = home / ".hitokoma"
     with sqlite3.connect(data / "hitokoma.db") as db:
         (url,) = db.execute("SELECT value FROM settings WHERE name = 'public_url'").fetchone()
     db.close()
+    health = json.load(urllib.request.urlopen(url + "/healthz", timeout=10))
     try:
         screen = urllib.request.urlopen(url, timeout=10).read()
     except urllib.error.HTTPError as refused:
         screen = refused.read()
-    return (data / "pid").read_text(encoding="utf-8"), screen.decode()
+    return (data / "pid").read_text(encoding="utf-8"), health["version"], screen.decode()
 
 
 def check(program, env, home, version, want, login=""):
@@ -121,7 +126,9 @@ def check(program, env, home, version, want, login=""):
             raise SystemExit("the first start wrote a sign-in link")
         if not (home / ".hitokoma").is_dir():
             raise SystemExit("no hub was set up in the home folder")
-        runs, screen = hub(home)
+        pid, runs, screen = hub(home)
+        if runs != version:
+            raise SystemExit(f"the hub is {runs}, the package {version}")
         if login and f">{login.strip()}</code>" not in screen:
             raise SystemExit(f"the sign-in screen doesn't say to run {login}:\n{screen}")
         print(f"first start: a hub set up, {len(tools)} tools", flush=True)
@@ -130,7 +137,7 @@ def check(program, env, home, version, want, login=""):
             raise SystemExit(f"the second start wrote:\n{stderr}")
         if sorted(tools) != sorted(want) or info.get("version") != version:
             raise SystemExit(f"the second start: {info}, {tools}")
-        if hub(home)[0] != runs:
+        if hub(home)[0] != pid:
             raise SystemExit("the second start has another hub: the first one didn't stay")
         print(f"second start: connected, {len(tools)} tools", flush=True)
     finally:

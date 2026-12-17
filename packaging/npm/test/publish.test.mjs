@@ -20,7 +20,14 @@ import { fileURLToPath } from "node:url";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "..", "publish.mjs");
 const options = { skip: process.platform === "win32" };
-const systems = ["darwin-arm64", "linux-x64", "win32-x64"];
+const systems = [
+  "darwin-arm64",
+  "darwin-x64",
+  "linux-arm64",
+  "linux-x64",
+  "win32-arm64",
+  "win32-x64",
+];
 const names = [...systems.map((s) => `@hitokoma/${s}`), "hitokoma"];
 
 /** Makes the packages at a version, and a registry that has what `has` says: for a name, its
@@ -33,20 +40,22 @@ async function setUp(t, version, has = {}) {
     writeFileSync(join(dir, "made", folder, "package.json"), JSON.stringify(described));
   };
   for (const s of systems) {
-    const os = s.split("-")[0];
-    make(s, { name: `@hitokoma/${s}`, version, os: [os] });
+    const [os, cpu] = s.split("-");
+    make(s, { name: `@hitokoma/${s}`, version, os: [os], cpu: [cpu] });
     const program = os === "win32" ? "hitokoma.exe" : "hitokoma";
     writeFileSync(join(dir, "made", s, "bin", program), "program");
   }
   const optionalDependencies = Object.fromEntries(names.slice(0, -1).map((n) => [n, version]));
   make("hitokoma", { name: "hitokoma", version, optionalDependencies });
+  writeFileSync(join(dir, "made", "hitokoma", "bin", "hitokoma.js"), "launcher");
 
   const npm = execFileSync("which", ["npm"], { encoding: "utf8" }).trim();
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(
     join(bin, "npm"),
-    `#!/bin/sh\nif [ "$1" != publish ]; then exec "${npm}" "$@"; fi\necho "$@" >> "${dir}/sent"\n`,
+    `#!/bin/sh\nif [ "$1" != publish ]; then exec "${npm}" "$@"; fi\n` +
+      `if [ -f "${dir}/refuse" ]; then case "$2" in *$(cat "${dir}/refuse")*) exit 1; esac; fi\necho "$@" >> "${dir}/sent"\n`,
   );
   chmodSync(join(bin, "npm"), 0o755);
 
@@ -80,16 +89,16 @@ async function setUp(t, version, has = {}) {
       .update(readFileSync(join(dir, filename)))
       .digest("base64")}`;
   };
-  const run = () =>
+  const run = (flag = "--provenance") =>
     new Promise((done) => {
-      const args = [script, join(dir, "made"), "--provenance"];
+      const args = [script, join(dir, "made"), flag];
       execFile(process.execPath, args, { env }, (err, stdout, stderr) => {
         const lines = existsSync(join(dir, "sent"))
           ? readFileSync(join(dir, "sent"), "utf8").trim().split("\n")
           : [];
         const sent = lines.map((line) => {
           const [, file, tag] = line.match(
-            /([^/ ]+)\.tgz --access public --tag (\S+) --provenance$/,
+            /([^/ ]+)\.tgz --access public --tag (\S+) --registry=(\S+) --@hitokoma:registry=\3 --provenance$/,
           );
           return `${file} ${tag}`;
         });
@@ -102,24 +111,36 @@ async function setUp(t, version, has = {}) {
 const older = { latest: "1.1.0", versions: { "1.1.0": "sha512-older" } };
 const everyName = () => Object.fromEntries(names.map((n) => [n, structuredClone(older)]));
 
+const inOrder = (version, tag) =>
+  [...systems.map((s) => `hitokoma-${s}`), "hitokoma"].map((n) => `${n}-${version} ${tag}`);
+
 test("a release sends the systems' packages, then hitokoma, as latest", options, async (t) => {
   const { run } = await setUp(t, "1.2.0", everyName());
   const { code, said, sent } = await run();
   assert.equal(code, 0, said);
-  assert.deepEqual(sent, [
-    "hitokoma-darwin-arm64-1.2.0 latest",
-    "hitokoma-linux-x64-1.2.0 latest",
-    "hitokoma-win32-x64-1.2.0 latest",
-    "hitokoma-1.2.0 latest",
-  ]);
+  assert.deepEqual(sent, inOrder("1.2.0", "latest"));
 });
 
-test("a test version is tagged next, and a new name goes first", options, async (t) => {
+test("a test version is tagged next, new names too", options, async (t) => {
   const { run } = await setUp(t, "1.2.0-rc.1");
   const { code, said, sent } = await run();
   assert.equal(code, 0, said);
-  assert.equal(sent.length, 4);
-  assert.equal(sent[0], "hitokoma-1.2.0-rc.1 next");
+  assert.deepEqual(sent, inOrder("1.2.0-rc.1", "next"));
+});
+
+test("stopped partway, hitokoma isn't out, and the next run sends the rest", options, async (t) => {
+  const { dir, has, integrity, run } = await setUp(t, "1.2.0");
+  writeFileSync(join(dir, "refuse"), "linux-arm64");
+  const first = await run();
+  assert.equal(first.code, 1);
+  assert.match(first.said, /npm didn't take @hitokoma\/linux-arm64 1\.2\.0.*run this again/);
+  assert.deepEqual(first.sent, inOrder("1.2.0", "latest").slice(0, 2));
+  for (const s of systems.slice(0, 2))
+    has[`@hitokoma/${s}`] = { latest: "1.2.0", versions: { "1.2.0": integrity(s) } };
+  rmSync(join(dir, "refuse"));
+  const second = await run();
+  assert.equal(second.code, 0, second.said);
+  assert.deepEqual(second.sent, inOrder("1.2.0", "latest"));
 });
 
 test("run again, it sends only what npm lacks", options, async (t) => {
@@ -128,7 +149,8 @@ test("run again, it sends only what npm lacks", options, async (t) => {
   const { code, said, sent } = await run();
   assert.equal(code, 0, said);
   assert.match(said, /npm has @hitokoma\/darwin-arm64 1\.2\.0 already/);
-  assert.equal(sent.length, 3);
+  assert.match(said, /npm dist-tag add @hitokoma\/darwin-arm64@1\.2\.0 latest/);
+  assert.deepEqual(sent, inOrder("1.2.0", "latest").slice(1));
 });
 
 for (const [what, change, says] of [
@@ -151,7 +173,21 @@ for (const [what, change, says] of [
   [
     "a program missing",
     ({ dir }) => rmSync(join(dir, "made", "win32-x64", "bin", "hitokoma.exe")),
-    /isn't @hitokoma\/win32-x64 1\.2\.0 with its program/,
+    /isn't @hitokoma\/win32-x64 with its program/,
+  ],
+  [
+    "a launcher missing",
+    ({ dir }) => rmSync(join(dir, "made", "hitokoma", "bin", "hitokoma.js")),
+    /isn't hitokoma with its program/,
+  ],
+  [
+    "a system hitokoma doesn't ask for",
+    ({ dir }) =>
+      writeFileSync(
+        join(dir, "made", "hitokoma", "package.json"),
+        JSON.stringify({ name: "hitokoma", version: "1.2.0", optionalDependencies: {} }),
+      ),
+    /isn't @hitokoma\/darwin-arm64 as hitokoma 1\.2\.0 asks for it/,
   ],
 ]) {
   test(`${what}: nothing is sent`, options, async (t) => {
@@ -163,3 +199,13 @@ for (const [what, change, says] of [
     assert.deepEqual(sent, []);
   });
 }
+
+test("another tag or registry isn't taken: nothing is sent", options, async (t) => {
+  const { run } = await setUp(t, "1.2.0", everyName());
+  for (const flag of ["--tag=beta", "--registry=https://example.com/"]) {
+    const { code, said, sent } = await run(flag);
+    assert.equal(code, 1);
+    assert.match(said, /isn't a flag this takes/);
+    assert.deepEqual(sent, []);
+  }
+});
