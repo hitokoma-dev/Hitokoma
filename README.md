@@ -144,7 +144,7 @@ As of December 2026:
 | Codex | `hitokoma setup` | added by setup | when you next ask it | `codex exec -c mcp_servers.hitokoma.default_tools_approval_mode="approve"`, with `--skip-git-repo-check` outside a Git repository |
 | Antigravity, Grok Build, VS Code, Cursor | `hitokoma setup`; Cursor, and VS Code on Windows, ask you to confirm | added by setup | when you next ask it | each has its own approval setting |
 | ChatGPT, Claude, Gemini, Grok and Grok Bot on the web | a public HTTPS address and OAuth ([guide](docs/cloud.md)) | — | when you next ask it in the app | — |
-| Other MCP clients | `hitokoma mcp` ([how](SKILLS/hitokoma/references/connect.md)) | `npx skills add -g hitokoma-dev/Hitokoma` | when you next ask it, or at once if it subscribes to MCP events | — |
+| Other MCP clients | `hitokoma mcp`, or `npx -y hitokoma mcp -first-run` with nothing installed ([how](SKILLS/hitokoma/references/connect.md)) | `npx skills add -g hitokoma-dev/Hitokoma` | when you next ask it, or at once if it subscribes to MCP events | — |
 | Your own code | the hub's key, with the [Python SDK](sdk/python) or the HTTP API | — | at once, with `page.listen()` | — |
 
 *When you next ask it* means the assistant collects your messages with `wait_for_messages`
@@ -368,6 +368,8 @@ start the local hub. To bring back a hub with a public address, run the same
   (`hitokoma login`) or stop it (`hitokoma stop`), install the command as in
   [Quick start](#quick-start); it works on the same hub. The bundle's macOS program
   isn't signed with an Apple Developer ID; if macOS won't run it, use the installer.
+- A hub that `npx` started also keeps running after the app closes. `npx -y hitokoma stop`
+  stops it, and `npx -y hitokoma login` signs you in again.
 
 ## Develop
 
