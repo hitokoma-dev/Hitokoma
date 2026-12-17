@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 - unreleased
+## 0.4.0 - 2026-12-17
 
 - Claude Code can wake when you write on a page, through the `page_message` MCP event
   (beta). [How](README.md#wake-claude-code-when-you-write).
