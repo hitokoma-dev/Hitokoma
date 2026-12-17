@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.1 - unreleased
+## 0.4.1 - 2026-12-17
 
 - Hitokoma is on npm: `npm install -g hitokoma`, or `npx -y hitokoma mcp -first-run` in an
   MCP client. Its MCP Registry entry lists the package.
