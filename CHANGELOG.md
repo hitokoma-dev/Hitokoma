@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 - unreleased
+
+- Hitokoma is on npm: `npm install -g hitokoma`, or `npx -y hitokoma mcp -first-run` in an
+  MCP client. Its MCP Registry entry lists the package.
+
 ## 0.4.0 - 2026-12-17
 
 - Claude Code can wake when you write on a page, through the `page_message` MCP event

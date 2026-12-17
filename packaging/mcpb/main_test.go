@@ -105,7 +105,7 @@ func TestTheManifestStartsTheBundlesPrograms(t *testing.T) {
 	win := c.Overrides["win32"]
 	if m.Version != "0.0.0" || m.Server.Type != "binary" || m.Server.EntryPoint != "server/launch.sh" ||
 		c.Command != "/bin/sh" || !slices.Equal(c.Args, []string{"${__dirname}/server/launch.sh", "mcp", "-first-run"}) ||
-		win.Command != "${__dirname}/"+(Target{"windows", "amd64"}).Path() || !slices.Equal(win.Args, []string{"mcp", "-first-run"}) ||
+		win.Command != "${__dirname}/"+Path(Target{OS: "windows", Arch: "amd64"}) || !slices.Equal(win.Args, []string{"mcp", "-first-run"}) ||
 		len(c.Overrides) != 1 || m.Icon != "icon.png" {
 		t.Errorf("the manifest: %+v", m)
 	}
@@ -133,7 +133,7 @@ func TestABundleStartsUnpackedWithoutExecuteBits(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds the program")
 	}
-	host := Target{runtime.GOOS, runtime.GOARCH}
+	host := Target{OS: runtime.GOOS, Arch: runtime.GOARCH}
 	if !slices.Contains(Targets, host) {
 		t.Skipf("the bundle has no program for %s/%s", host.OS, host.Arch)
 	}
@@ -175,7 +175,7 @@ func TestABundleStartsUnpackedWithoutExecuteBits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := []string{"manifest.json", "icon.png", "LICENSE", "server/launch.sh", host.Path()}
+	want := []string{"manifest.json", "icon.png", "LICENSE", "server/launch.sh", Path(host)}
 	if !slices.Equal(names, want) {
 		t.Errorf("the bundle holds %v, want %v", names, want)
 	}
@@ -186,7 +186,7 @@ func TestABundleStartsUnpackedWithoutExecuteBits(t *testing.T) {
 
 	var cmd *exec.Cmd
 	if host.OS == "windows" {
-		cmd = exec.CommandContext(t.Context(), filepath.Join(dir, filepath.FromSlash(host.Path())), "version") //nolint:gosec // the program just built
+		cmd = exec.CommandContext(t.Context(), filepath.Join(dir, filepath.FromSlash(Path(host))), "version") //nolint:gosec // the program just built
 	} else {
 		cmd = exec.CommandContext(t.Context(), "/bin/sh", filepath.Join(dir, "server", "launch.sh"), "version") //nolint:gosec // the launcher just unpacked
 	}
@@ -197,7 +197,8 @@ func TestABundleStartsUnpackedWithoutExecuteBits(t *testing.T) {
 }
 
 // server.json, the MCP Registry's entry, describes the bundle as the manifest and the hub
-// do, and holds placeholders that the release workflow fills in.
+// do, starts the npm package as the manifest starts the bundle, and holds placeholders that
+// the release workflow fills in.
 func TestTheRegistryEntry(t *testing.T) {
 	body, err := os.ReadFile("../../server.json")
 	if err != nil {
@@ -207,8 +208,9 @@ func TestTheRegistryEntry(t *testing.T) {
 		Name, Title, Description, Version string
 		Icons                             []struct{ Src string }
 		Packages                          []struct {
-			RegistryType, Identifier, FileSha256 string
-			Transport                            struct{ Type string }
+			RegistryType, Identifier, Version, FileSha256 string
+			Transport                                     struct{ Type string }
+			PackageArguments                              []struct{ Type, Value string }
 		}
 	}
 	if err := json.Unmarshal(body, &entry); err != nil {
@@ -229,9 +231,17 @@ func TestTheRegistryEntry(t *testing.T) {
 			entry.Name, entry.Title, entry.Description, m.Description, id.Title, id.Description)
 	}
 	if entry.Version != "0.0.0" || len(entry.Icons) != 1 || !strings.Contains(entry.Icons[0].Src, "/v0.0.0/packaging/mcpb/icon.png") ||
-		len(entry.Packages) != 1 || entry.Packages[0].RegistryType != "mcpb" || entry.Packages[0].Transport.Type != "stdio" ||
+		len(entry.Packages) != 2 || entry.Packages[0].RegistryType != "mcpb" || entry.Packages[0].Transport.Type != "stdio" ||
 		!strings.HasSuffix(entry.Packages[0].Identifier, "/releases/download/v0.0.0/hitokoma-mcp.mcpb") ||
 		entry.Packages[0].FileSha256 != strings.Repeat("0", 64) {
 		t.Errorf("the placeholders the release fills in: %+v", entry)
+	}
+	npm := entry.Packages[len(entry.Packages)-1]
+	var args []string
+	for _, a := range npm.PackageArguments {
+		args = append(args, a.Value)
+	}
+	if npm.RegistryType != "npm" || npm.Version != "0.0.0" || npm.Transport.Type != "stdio" || !slices.Equal(args, []string{"mcp", "-first-run"}) {
+		t.Errorf("the npm package: %+v", npm)
 	}
 }

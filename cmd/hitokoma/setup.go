@@ -186,11 +186,11 @@ func shellLine(words []string) string {
 // hubCommand is the command a client runs to reach the hub: this program by its whole path,
 // since an app started from the desktop has a PATH of its own.
 func hubCommand(dataDir string) ([]string, error) {
-	self, err := os.Executable()
+	path, err := self()
 	if err != nil {
 		return nil, err
 	}
-	words := []string{self, "mcp"}
+	words := []string{path, "mcp"}
 	if usual, err := config.ResolveDataDir(""); err != nil || usual != dataDir {
 		words = append(words, "-data-dir", dataDir)
 	}
@@ -345,7 +345,7 @@ func (s setupRun) run() error {
 	if !local.PreviewOn(s.dir) {
 		s.say("\n%s\n", previewLine(s.dir))
 	}
-	if name := program(); name != "hitokoma" && runtime.GOOS != "windows" {
+	if name := program(); name != "hitokoma" && name != npxLine() && runtime.GOOS != "windows" {
 		s.say("To type hitokoma by name, add this line to ~/.zshrc, ~/.bashrc or the like:\n\n  export PATH=\"%s:$PATH\"\n",
 			filepath.Dir(strings.Trim(name, `"`)))
 	}
@@ -373,6 +373,14 @@ func assistants() []here {
 // connect adds the hub to the assistants found here, if the owner says so. It reports
 // whether any took it.
 func (s setupRun) connect(found []here) (bool, error) {
+	// An assistant keeps the program's path, and npm may clear this one away.
+	if path, err := self(); err != nil {
+		return false, err
+	} else if fromNpx(path) {
+		s.say("\nnpx runs Hitokoma from a cache that npm may clear, so no assistant was connected to it.\n"+
+			"Install it to connect them:\n\n  npm install -g hitokoma\n  %s\n", commandOf("hitokoma", s.dir, "setup"))
+		return false, nil
+	}
 	server, err := hubCommand(s.dir)
 	if err != nil {
 		return false, err

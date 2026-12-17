@@ -11,7 +11,7 @@ GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.9.0
 
 GORELEASER := github.com/goreleaser/goreleaser/v2@v2.20.3
 
-.PHONY: notices notices-check build setup kit kit-check test example e2e screenshot lint snapshot mcpb clean
+.PHONY: notices notices-check build setup kit kit-check test example e2e screenshot lint snapshot mcpb npm clean
 
 # The hub: one static binary. It needs only Go: the page kit's built files are committed
 # in internal/kit/dist.
@@ -81,6 +81,13 @@ mcpb:
 	GO=$(GO) $(GO) run ./packaging/mcpb -version 0.0.0-dev -commit $(COMMIT)
 	cd build && rm -rf check && mkdir check && cd check && unzip -q ../hitokoma-mcp.mcpb && \
 		npx --yes @anthropic-ai/mcpb@2.1.2 validate manifest.json
+
+# The npm packages alone, in build/npm, and packed as npm would send them in
+# build/npm-packed. scripts/npm-check.py installs from those.
+npm:
+	GO=$(GO) $(GO) run ./packaging/npm -version 0.0.0-dev -commit $(COMMIT)
+	rm -rf build/npm-packed && mkdir build/npm-packed
+	for folder in build/npm/*; do npm pack --silent --pack-destination build/npm-packed "./$$folder" || exit 1; done
 
 clean:
 	rm -rf bin build dist kit/.gen

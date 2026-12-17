@@ -83,7 +83,7 @@ Reconnect your assistant if it doesn't list a new tool.
 [Connect a web app](docs/cloud.md)
 
 <details>
-<summary>Docker, Go and manual setup</summary>
+<summary>Docker, npm, Go and manual setup</summary>
 
 With Docker Compose, run this in a terminal or Windows Command Prompt.
 
@@ -105,6 +105,18 @@ your own `compose.yaml`, run it with that file in place of `-f -`.
 ```sh
 curl -fsSL https://hitokoma.dev/compose.yaml | docker compose -p hitokoma -f - up -d --pull always --wait --wait-timeout 90
 ```
+
+With npm, run the following. To upgrade, run `hitokoma stop`, copy `~/.hitokoma` and run
+both again.
+
+```sh
+npm install -g hitokoma
+hitokoma setup
+```
+
+An MCP client can also start Hitokoma with nothing installed, by running
+`npx -y hitokoma mcp -first-run`. The first time, that starts the hub and opens the
+sign-in page.
 
 To install with Go, run the following with the Go bin directory on your PATH.
 

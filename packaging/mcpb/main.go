@@ -10,7 +10,6 @@ package main
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -18,38 +17,29 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"time"
+
+	"github.com/hitokoma-dev/hitokoma/packaging/internal/program"
 )
 
 // Target is a system the bundle carries the program for.
-type Target struct{ OS, Arch string }
+type Target = program.Target
 
 // Path is where the program for t sits in the bundle: launch.sh and the manifest's
 // Windows entry name these paths.
-func (t Target) Path() string {
-	name := "hitokoma"
-	if t.OS == "windows" {
-		name += ".exe"
-	}
-	return path.Join("server", t.OS, t.Arch, name)
-}
+func Path(t Target) string { return path.Join("server", t.OS, t.Arch, t.Name()) }
 
 // Targets are the systems the bundle runs on. Windows on Arm runs the amd64 program.
 var Targets = []Target{
-	{"darwin", "amd64"}, {"darwin", "arm64"},
-	{"linux", "amd64"}, {"linux", "arm64"},
-	{"windows", "amd64"},
+	{OS: "darwin", Arch: "amd64"}, {OS: "darwin", Arch: "arm64"},
+	{OS: "linux", Arch: "amd64"}, {OS: "linux", Arch: "arm64"},
+	{OS: "windows", Arch: "amd64"},
 }
 
 // placeholder is the version manifest.json holds in the repository, put in place by Build.
 const placeholder = `"version": "0.0.0"`
-
-// semver is the shape of a version a bundle may carry.
-var semver = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
 
 // madeAt is every file's time in the bundle, so that building one commit twice makes the
 // same file.
@@ -81,8 +71,9 @@ type Options struct {
 // Build compiles the program for each target with the release's flags, writes the bundle
 // and returns its SHA-256 in hex.
 func Build(o Options) (string, error) {
-	if !semver.MatchString(o.Version) {
-		return "", fmt.Errorf("-version %q isn't a version such as 0.4.0", o.Version)
+	source := program.Source{Root: o.Root, Version: o.Version, Commit: o.Commit}
+	if err := source.Check(); err != nil {
+		return "", err
 	}
 	dir := filepath.Join(o.Root, "packaging", "mcpb")
 	manifest, err := os.ReadFile(filepath.Join(dir, "manifest.json")) //nolint:gosec // the repository's own file
@@ -99,20 +90,9 @@ func Build(o Options) (string, error) {
 		return "", err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	gocmd := os.Getenv("GO")
-	if gocmd == "" {
-		gocmd = "go"
-	}
-	ldflags := "-s -w -X github.com/hitokoma-dev/hitokoma/internal/version.Version=" + o.Version +
-		" -X github.com/hitokoma-dev/hitokoma/internal/version.Commit=" + o.Commit
 	for _, t := range o.Targets {
-		cmd := exec.CommandContext(context.Background(), gocmd, "build", "-trimpath", "-ldflags", ldflags, //nolint:gosec // the go command, with this program's own arguments
-			"-o", filepath.Join(work, filepath.FromSlash(t.Path())), "./cmd/hitokoma")
-		cmd.Dir = o.Root
-		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+t.OS, "GOARCH="+t.Arch)
-		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-		if err := cmd.Run(); err != nil {
-			return "", fmt.Errorf("build for %s/%s: %w", t.OS, t.Arch, err)
+		if err := source.Build(t, filepath.Join(work, filepath.FromSlash(Path(t)))); err != nil {
+			return "", err
 		}
 	}
 
@@ -142,7 +122,7 @@ func Build(o Options) (string, error) {
 		file("server/launch.sh", filepath.Join(dir, "launch.sh"), 0o755),
 	)
 	for _, t := range o.Targets {
-		err = errors.Join(err, file(t.Path(), filepath.Join(work, filepath.FromSlash(t.Path())), 0o755))
+		err = errors.Join(err, file(Path(t), filepath.Join(work, filepath.FromSlash(Path(t))), 0o755))
 	}
 	if err = errors.Join(err, zw.Close()); err != nil {
 		return "", err

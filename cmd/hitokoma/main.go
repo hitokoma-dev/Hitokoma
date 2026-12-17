@@ -353,7 +353,11 @@ func mcpLine(dataDir string) string {
 	if given := os.Getenv("HITOKOMA_MCP_COMMAND"); given != "" {
 		return given
 	}
-	return command(dataDir, "mcp")
+	line := command(dataDir, "mcp")
+	if strings.HasPrefix(line, "npx ") && runtime.GOOS == "windows" {
+		line = "cmd /c " + line // npx is a batch file there, which an assistant can't start itself
+	}
+	return line
 }
 
 // setupLine is the command that connects the assistants on the hub's machine, or "" in a
@@ -369,8 +373,10 @@ func setupLine(dataDir string) string {
 // type it: a folder that isn't the usual one is named, so the command acts on this hub
 // and not on another. The path is given as it is (Go's own quoting would double a Windows
 // path's backslashes).
-func command(dataDir, name string) string {
-	line := program()
+func command(dataDir, name string) string { return commandOf(program(), dataDir, name) }
+
+// commandOf is command for a program named line.
+func commandOf(line, dataDir, name string) string {
 	if name != "" {
 		line += " " + name
 	}
@@ -386,16 +392,20 @@ var program = ownName
 // ownName is "hitokoma" when that's the program PATH finds, and otherwise this program's
 // own path: a command copied from a hub started out of a checkout (bin/hitokoma), or from
 // one PATH doesn't lead to, then runs this program and not another or none. An assistant
-// starts `hitokoma mcp` itself and fails outright when PATH doesn't find it.
+// starts `hitokoma mcp` itself and fails outright when PATH doesn't find it. One that npx
+// runs is named as npx runs it: npm may clear it from where it is.
 func ownName() string {
-	self, err := os.Executable()
+	path, err := self()
 	if err != nil {
 		return "hitokoma"
 	}
-	if found, err := exec.LookPath("hitokoma"); err == nil && samePath(found, self) {
+	if fromNpx(path) {
+		return npxLine()
+	}
+	if found, err := exec.LookPath("hitokoma"); err == nil && (samePath(found, path) || npmLauncher(found, path)) {
 		return "hitokoma"
 	}
-	return quoted(self)
+	return quoted(path)
 }
 
 // quoted is a path as a shell takes it.
