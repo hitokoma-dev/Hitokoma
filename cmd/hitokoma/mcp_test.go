@@ -30,6 +30,7 @@ import (
 	"github.com/hitokoma-dev/hitokoma/internal/pages"
 	"github.com/hitokoma-dev/hitokoma/internal/server"
 	"github.com/hitokoma-dev/hitokoma/internal/testutil"
+	"github.com/hitokoma-dev/hitokoma/internal/version"
 )
 
 // localHub is a hub listening on this machine, with its data folder's two files written
@@ -734,14 +735,14 @@ func TestEventsOverStdioAreForTheirRevision(t *testing.T) {
 	}
 }
 
-// A hub without events, an older one, gets a proxy that offers none.
-func TestAnOlderHubOffersNoEvents(t *testing.T) {
+// olderHub is a running 0.3.0 hub, its health and MCP, and returns its data folder.
+func olderHub(t *testing.T) (dir string) {
+	t.Helper()
 	plain := sdk.NewServer(&sdk.Implementation{Name: "hitokoma", Version: "0.3.0"}, nil)
 	plain.AddTool(&sdk.Tool{Name: "list_pages", InputSchema: map[string]any{"type": "object"}},
 		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			return &sdk.CallToolResult{}, nil
 		})
-	// A 0.3.0 hub: its health, and MCP.
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"status":"ok","version":"0.3.0"}`))
@@ -750,14 +751,31 @@ func TestAnOlderHubOffersNoEvents(t *testing.T) {
 		&sdk.StreamableHTTPOptions{Stateless: true}))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
-	dir := t.TempDir()
+	dir = t.TempDir()
 	if err := local.WriteURL(dir, srv.URL); err != nil {
 		t.Fatal(err)
 	}
 	if err := local.WriteKey(dir, "hk_any"); err != nil {
 		t.Fatal(err)
 	}
-	cs := assistant(t, dir)
+	return dir
+}
+
+// An assistant still works with a hub of another version, and is told how the owner brings
+// that hub to this one: it may have been running since before an update.
+func TestAHubOfAnotherVersion(t *testing.T) {
+	dir := olderHub(t)
+	var stderr bytes.Buffer
+	code := mcpCommand([]string{"-data-dir", dir}, io.NopCloser(strings.NewReader("")), nopWriteCloser{io.Discard}, &stderr)
+	want := "The running hub is Hitokoma 0.3.0, and this is " + version.Version + ". To bring the hub to this version, run: " + command(dir, "setup")
+	if code != 0 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("the command: %d %q, want %q", code, stderr.String(), want)
+	}
+}
+
+// A hub without events, an older one, gets a proxy that offers none.
+func TestAnOlderHubOffersNoEvents(t *testing.T) {
+	cs := assistant(t, olderHub(t))
 	if caps := cs.InitializeResult().Capabilities; caps == nil || caps.Extensions[hubmcp.EventsExtension] != nil {
 		t.Errorf("events offered for a hub without them: %+v", caps)
 	}

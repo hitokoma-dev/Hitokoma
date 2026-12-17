@@ -15,8 +15,9 @@ Every app on this machine runs the same stdio server, named `hitokoma`:
   `~/.local/bin/hitokoma`.
 - Windows: `"$env:LOCALAPPDATA\Programs\hitokoma\hitokoma.exe" mcp`.
 - Docker: `docker exec -i hitokoma /hitokoma mcp`.
-- npm, with nothing installed: `npx -y hitokoma mcp -first-run`. The first time, it starts a
-  hub and opens the sign-in page.
+- npm, without installing Hitokoma: `npx -y hitokoma mcp -first-run`, with Node 18 or later.
+  The first time, it starts a hub and opens the sign-in page. An app on Windows that can't
+  start `npx` runs `cmd /c npx` instead.
 
 No hub installed yet? Install it first: https://hitokoma.dev/llms.txt says how.
 

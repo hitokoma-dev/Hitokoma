@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,6 +81,34 @@ func TestThePackagePeopleInstall(t *testing.T) {
 		return e.RegistryType == "npm" && e.Identifier == p.Name
 	}) {
 		t.Errorf("the registry's entry has no npm package %s: %+v", p.Name, entry.Packages)
+	}
+}
+
+// Making the packages again replaces them and nothing else: a folder given by mistake, such
+// as the checkout itself, loses nothing.
+func TestOnlyThePackagesAreReplaced(t *testing.T) {
+	out := t.TempDir()
+	o := Options{Source: program.Source{Root: "../..", Version: "0.0.1-test"}, Out: out}
+	own := filepath.Join(out, "own.txt")
+	stale := filepath.Join(out, "linux-x64", "bin", "hitokoma")
+	if err := errors.Join(put(own, nil, 0o600), Build(o), put(stale, nil, 0o600), put(filepath.Join(out, "linux-x64", "package.json"), nil, 0o600), Build(o)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(own); err != nil {
+		t.Errorf("another file in the folder: %v", err)
+	}
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("a package from before is still there")
+	}
+	mine := filepath.Join(out, "linux-x64", "notes.txt")
+	if err := put(mine, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Build(o); err == nil || !strings.Contains(err.Error(), "give -out another folder") {
+		t.Errorf("a folder of that name that isn't a package: %v", err)
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Errorf("a folder that isn't a package: %v", err)
 	}
 }
 

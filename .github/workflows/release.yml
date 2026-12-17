@@ -1,16 +1,18 @@
 name: Release
 
 # Runs when a version tag is pushed: pushing the tag is what publishes a release. Run by
-# hand for a tag, it finishes that release on npm and in the MCP Registry, whichever of them
-# lacks it, and does nothing else.
+# hand on a release's tag, it finishes that release on npm and in the MCP Registry, whichever
+# of them lacks it, and does nothing else:
+#
+#   gh workflow run release.yml --ref v0.4.1
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "The release to finish on npm and in the MCP Registry, as v0.4.1"
-        required: true
+
+# One at a time: two at once could leave the older one as npm's latest.
+concurrency:
+  group: release
 
 permissions:
   contents: read
@@ -26,6 +28,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
+      - name: The tag
+        run: |
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -80,32 +89,38 @@ jobs:
           subject-digest: ${{ steps.image.outputs.digest }}
           push-to-registry: true
 
-  # The release's npm packages. npm takes them from this workflow of this repository alone
-  # (each package's trusted publisher), so there's no token to keep, and shows the commit
-  # they were built from. A job of its own, so that a failure here leaves the release as it
-  # is; run by hand for the tag, it publishes the ones npm lacks.
+  # The release's npm packages. npm takes them from this workflow of this repository, and from
+  # the environment npm alone, which GitHub gives only to a version tag: there's no token to
+  # keep, and npm shows the commit they were built from. A job of its own, so that a failure
+  # here leaves the release as it is; run by hand, it publishes the ones npm lacks.
   npm:
     needs: release
     if: >-
       !cancelled() && (needs.release.result == 'success' ||
       (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped'))
     runs-on: ubuntu-latest
+    environment: npm
     permissions:
       contents: read
+      attestations: read
       id-token: write
-    env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
-      # Checked before anything uses it: a release's tag, such as v0.4.1, and nothing else.
+      # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
       - name: The tag
         run: |
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "$TAG isn't a release tag such as v0.4.1" >&2
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ env.TAG }}
+      - name: The release is there, built from this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --pattern checksums.txt --dir "$RUNNER_TEMP"
+          gh attestation verify "$RUNNER_TEMP/checksums.txt" --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
       # No caches: what's published comes from the tag and nothing an earlier run left.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -116,12 +131,12 @@ jobs:
           node-version: 26
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: go run ./packaging/npm -version "${TAG#v}" -commit "$(git rev-parse --short HEAD)"
-      - run: scripts/npm-publish.sh build/npm
+      - run: go run ./packaging/npm -version "${GITHUB_REF_NAME#v}" -commit "$(git rev-parse --short HEAD)"
+      - run: node packaging/npm/publish.mjs build/npm
 
   # The release's entry in the MCP Registry, pointing at its bundle and its npm package,
   # which the registry looks up: it runs once npm has them. A job of its own, so that a
-  # failure here leaves the release as it is; run the workflow by hand for the tag to try
+  # failure here leaves the release as it is; run the workflow by hand on the tag to try
   # again. A version the registry has can't be changed: a fix is a new release.
   registry:
     needs: npm
@@ -132,21 +147,18 @@ jobs:
       attestations: read
       id-token: write
     env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      TAG: ${{ github.ref_name }}
       PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.34/mcp-publisher_linux_amd64.tar.gz
       PUBLISHER_SHA256: 30151c42b54148b753b35822aad96b3c408455adbd253a88a41acf94b00a8692
     steps:
-      # Checked before anything uses it: a release's tag, such as v0.4.0, and nothing else.
+      # Checked before anything is published: a release's tag, such as v0.4.1, and nothing else.
       - name: The tag
         run: |
-          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "$TAG isn't a release tag such as v0.4.0" >&2
+          if ! [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$GITHUB_REF isn't a release's tag, such as v0.4.1. Run this on one: gh workflow run release.yml --ref v0.4.1" >&2
             exit 1
           fi
-      # The tag itself, never a branch of the same name: its server.json is the entry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ env.TAG }}
       # The bundle the release carries and the one checksums.txt lists, checksums.txt as
       # this workflow built it from this tag's commit, and the version the bundle says.
       - name: The release's bundle, checked
@@ -157,7 +169,7 @@ jobs:
           (cd release && grep ' hitokoma-mcp.mcpb$' checksums.txt | sha256sum -c -)
           gh attestation verify release/checksums.txt --repo "$GITHUB_REPOSITORY" \
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
-            --source-ref "refs/tags/$TAG" --source-digest "$(git rev-parse HEAD)"
+            --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA"
           said=$(unzip -p release/hitokoma-mcp.mcpb manifest.json | jq -r .version)
           if [ "$said" != "${TAG#v}" ]; then
             echo "The bundle says version $said, the tag $TAG" >&2
@@ -183,7 +195,7 @@ jobs:
             if [ "$said" = "$(jq -r .name server.json)" ]; then exit 0; fi
             sleep 5
           done
-          echo "npm doesn't show hitokoma ${TAG#v}. Run this workflow by hand for $TAG once it does." >&2
+          echo "npm doesn't show hitokoma ${TAG#v}. Once it does: gh workflow run release.yml --ref $TAG" >&2
           exit 1
       - name: Publish
         run: |

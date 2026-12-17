@@ -23,7 +23,8 @@ npx -y hitokoma mcp -first-run
 ```
 
 The first time, it starts a hub on your machine and opens its sign-in page. The hub keeps
-running after the client closes. `npx -y hitokoma stop` stops it.
+running after the client closes, unless Windows ends it with the client. To stop it, run
+`npx -y hitokoma stop`. A client on Windows that can't start `npx` runs `cmd /c npx` instead.
 
 ## What it installs
 

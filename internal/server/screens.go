@@ -56,7 +56,7 @@ func (s *server) signedOut(w http.ResponseWriter) {
 		base:    base{Title: "Sign in · Hitokoma"},
 		Heading: "Sign in to open this hub",
 		Lines:   []string{"Run this on the machine where the hub runs, and open the link it prints:"},
-		Code:    "hitokoma login",
+		Code:    s.LoginCommand,
 		After:   []string{"In a container: docker exec <container> /hitokoma login"},
 	})
 }

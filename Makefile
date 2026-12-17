@@ -42,7 +42,7 @@ notices-check: notices
 
 test:
 	$(GO) test -race ./...
-	node --test internal/ui/jstest/
+	node --test internal/ui/jstest/ packaging/npm/test/
 	uv run --locked --directory sdk/python pytest -q
 
 # Browser tests against the real binary, in Chromium and Firefox. First time:

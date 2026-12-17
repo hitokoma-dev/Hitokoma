@@ -46,6 +46,9 @@ type Options struct {
 	// SetupCommand connects the assistants on the hub's machine. Empty for a hub in a
 	// container, which can't reach them: the home shows the commands above alone.
 	SetupCommand string
+	// LoginCommand is what the sign-in screens tell the owner to run. Anyone who reaches the
+	// hub sees it. Empty, it's "hitokoma login".
+	LoginCommand string
 }
 
 type server struct {
@@ -66,6 +69,9 @@ func New(o Options) http.Handler {
 	if o.Log == nil {
 		s.Log = slog.Default()
 	}
+	if s.LoginCommand == "" {
+		s.LoginCommand = "hitokoma login"
+	}
 	s.public, _ = url.Parse(o.PublicURL)
 	if s.public == nil {
 		s.public = &url.URL{}
@@ -73,6 +79,7 @@ func New(o Options) http.Handler {
 	s.secure = s.public.Scheme == "https"
 	s.tmpl = ui.Templates(template.FuncMap{
 		"static": s.staticURL,
+		"login":  func() string { return s.LoginCommand },
 		"ago":    func(t time.Time) string { return ago(t, time.Now()) },
 		"exact":  func(t time.Time) string { return t.UTC().Format("Jan 2, 15:04 UTC") },
 		"iso":    func(t time.Time) string { return t.UTC().Format(time.RFC3339) },

@@ -373,11 +373,9 @@ func assistants() []here {
 // connect adds the hub to the assistants found here, if the owner says so. It reports
 // whether any took it.
 func (s setupRun) connect(found []here) (bool, error) {
-	// An assistant keeps the program's path, and npm may clear this one away.
-	if path, err := self(); err != nil {
-		return false, err
-	} else if fromNpx(path) {
-		s.say("\nnpx runs Hitokoma from a cache that npm may clear, so no assistant was connected to it.\n"+
+	// An assistant keeps the program's path, and this one may be gone tomorrow.
+	if passingSelf() {
+		s.say("\nThis Hitokoma runs from a folder npm may clear, so no assistant was connected to it.\n"+
 			"Install it to connect them:\n\n  npm install -g hitokoma\n  %s\n", commandOf("hitokoma", s.dir, "setup"))
 		return false, nil
 	}

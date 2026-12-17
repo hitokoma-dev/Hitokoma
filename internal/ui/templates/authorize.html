@@ -9,7 +9,7 @@
   {{if .SignedOut}}
   <h1>Sign in to allow {{.Name}} ({{.Host}})</h1>
   <p class="quiet">Run this on the machine where the hub runs, open the link it prints in this browser, then come back and reload this page:</p>
-  <code class="code cut">hitokoma login</code>
+  <code class="code cut">{{login}}</code>
   <p class="small quiet">In a container: docker exec &lt;container&gt; /hitokoma login</p>
   {{else if .Allowed}}
   <h1>{{.Name}} is connected</h1>

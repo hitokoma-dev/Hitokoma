@@ -86,15 +86,24 @@ func mcpCommand(args []string, stdin io.ReadCloser, stdout io.WriteCloser, stder
 	// The key goes to the hub alone: another program listening where the hub last ran, such
 	// as a web server someone is developing, gets nothing.
 	if addr := hostPort(hub.URL); listening(addr) {
-		switch version, answered := hubVersion(hub.URL, startWithin); {
+		switch runs, answered := hubVersion(hub.URL, startWithin); {
 		case !answered:
 			_, _ = fmt.Fprintf(stderr, "The hub at %s didn't answer in %s. Is something else listening there?\n"+
 				"Stop that program, or move the hub to a free port: %s -addr 127.0.0.1:8181\n", hub.URL, startWithin, command(dir, "setup"))
 			return 1
-		case version == "":
+		case runs == "":
 			_, _ = fmt.Fprintf(stderr, "Something other than the hub is listening at %s, so the hub's key wasn't sent there.\n"+
 				"Stop that program, or move the hub to a free port: %s -addr 127.0.0.1:8181\n", hub.URL, command(dir, "setup"))
 			return 1
+		case runs != version.Version:
+			// It works, with that hub's tools. Restarting it is the owner's to do, since other
+			// assistants use it too: setup does.
+			bring := command(dir, "setup")
+			if public, known := publicElsewhere(dir); known && public != "" {
+				bring = startLine(dir)
+			}
+			_, _ = fmt.Fprintf(stderr, "The running hub is Hitokoma %s, and this is %s. To bring the hub to this version, run: %s\n",
+				runs, version.Version, bring)
 		}
 	}
 	link := &hubLink{dir: dir, key: hub.Key}

@@ -65,7 +65,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - run: npm ci
       - run: make lint
-      - run: node --test internal/ui/jstest/
+      - run: node --test internal/ui/jstest/ packaging/npm/test/
       - run: uv run --locked --directory sdk/python pytest -q
       # The committed kit and licence texts are what a fresh build writes.
       - run: make kit-check

@@ -56,8 +56,8 @@ func onPath(t *testing.T, bin, launcher string) {
 }
 
 // A command names an npm install by what stays: "hitokoma" for a global one, whose launcher
-// is on PATH, and the package for one npx runs, since npm may clear its cache. A launcher
-// that belongs to another install, or to one project, isn't this program's name.
+// is on PATH, and the package for one npx runs, since npm may clear its cache, or for one
+// project's. A launcher on PATH that belongs to another install isn't this program's name.
 func TestOwnNameFromNpm(t *testing.T) {
 	prefix := t.TempDir()
 	modules, bin := filepath.Join(prefix, "lib", "node_modules"), filepath.Join(prefix, "bin")
@@ -73,8 +73,8 @@ func TestOwnNameFromNpm(t *testing.T) {
 
 	_, another := npmFolder(t, filepath.Join(t.TempDir(), "node_modules"))
 	runFrom(t, another)
-	if got := ownName(); got != quoted(another) {
-		t.Errorf("PATH leads to another install, so it's named by its path, not %q", got)
+	if got, want := ownName(), "npx -y hitokoma@"+version.Version; got != want {
+		t.Errorf("PATH leads to another install: it's named %q, want %q", got, want)
 	}
 
 	cache := filepath.Join(t.TempDir(), "_npx", "1a2b3c", "node_modules")
@@ -89,8 +89,14 @@ func TestOwnNameFromNpm(t *testing.T) {
 	launcher, local := npmFolder(t, project)
 	onPath(t, filepath.Join(project, ".bin"), launcher)
 	runFrom(t, local)
-	if got := ownName(); got != quoted(local) {
-		t.Errorf("a project's own copy is named by its path, not %q", got)
+	if got, want := ownName(), "npx -y hitokoma@"+version.Version; got != want {
+		t.Errorf("a project's own copy is named %q, want %q", got, want)
+	}
+
+	installed := filepath.Join(t.TempDir(), "_npx", "hitokoma")
+	runFrom(t, installed)
+	if got := ownName(); got != quoted(installed) {
+		t.Errorf("a program npm didn't install is named by its path, not %q", got)
 	}
 }
 
@@ -106,6 +112,22 @@ func TestTheLineForAnAssistantFromNpx(t *testing.T) {
 	}
 	if got := mcpLine(t.TempDir()); !strings.HasPrefix(got, want+" -data-dir ") {
 		t.Errorf("the line %q, want %q", got, want)
+	}
+}
+
+// A hub npx started says on its screens what works there: the commands that connect an
+// assistant, since setup connects none from npm's cache, and how to sign in again. The
+// sign-in screens are shown to anyone, so they name no folder.
+func TestTheScreensOfAHubFromNpx(t *testing.T) {
+	_, cached := npmFolder(t, filepath.Join(t.TempDir(), "_npx", "1a2b3c", "node_modules"))
+	t.Setenv("PATH", t.TempDir())
+	dir := t.TempDir()
+	if setupLine(dir) == "" || loginLine() != "hitokoma login" {
+		t.Errorf("a hub installed as usual: setup %q, login %q", setupLine(dir), loginLine())
+	}
+	runFrom(t, cached)
+	if got, want := loginLine(), "npx -y hitokoma@"+version.Version+" login"; setupLine(dir) != "" || got != want {
+		t.Errorf("a hub from npx: setup %q, login %q, want %q", setupLine(dir), got, want)
 	}
 }
 

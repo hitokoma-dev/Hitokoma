@@ -96,7 +96,7 @@ def main():
 
         home = tmp / "npx-home"
         home.mkdir()
-        npx = [shutil.which("npx"), "-y", f"hitokoma@{version}"]
+        npx = [shutil.which("npx"), "-y", "hitokoma"]
         login = f"npx -y hitokoma@{version} login\n"
         firstrun.check(npx, firstrun.environment(home, **npm), home, version, tools, login)
 

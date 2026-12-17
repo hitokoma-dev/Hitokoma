@@ -4,7 +4,15 @@ hub up and lists its tools, and that the second just connects."""
 
 import json
 import os
+import signal
+import sqlite3
 import subprocess
+import threading
+import urllib.error
+import urllib.request
+
+# How long a session may take, npm's own work included.
+WITHIN = 180
 
 
 def environment(home, **more):
@@ -23,9 +31,31 @@ def session(argv, env):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
+        # Not this checkout: npx looks in the project it's run in first, and this one is
+        # named hitokoma too.
+        cwd=env["HOME"],
         text=True,
         encoding="utf-8",
+        start_new_session=True,
     )
+
+    def end():
+        """Ends the command and what it started, so that nothing here waits for them."""
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], check=False)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+
+    late = threading.Timer(WITHIN, end)
+    late.start()
+    try:
+        return talk(proc)
+    finally:
+        late.cancel()
+
+
+def talk(proc):
+    """The session itself, with the command running as proc."""
 
     def call(id, method, params):
         proc.stdin.write(
@@ -60,6 +90,19 @@ def session(argv, env):
     return init["serverInfo"], tools, stderr
 
 
+def hub(home):
+    """The process of the hub in home, and what its sign-in screen says, which anyone gets."""
+    data = home / ".hitokoma"
+    with sqlite3.connect(data / "hitokoma.db") as db:
+        (url,) = db.execute("SELECT value FROM settings WHERE name = 'public_url'").fetchone()
+    db.close()
+    try:
+        screen = urllib.request.urlopen(url, timeout=10).read()
+    except urllib.error.HTTPError as refused:
+        screen = refused.read()
+    return (data / "pid").read_text(encoding="utf-8"), screen.decode()
+
+
 def check(program, env, home, version, want, login=""):
     """Starts program, a command line, twice in home, and stops its hub at the end. want is
     the tools it should list; login is how it should tell the owner to sign in, if that's to
@@ -78,10 +121,17 @@ def check(program, env, home, version, want, login=""):
             raise SystemExit("the first start wrote a sign-in link")
         if not (home / ".hitokoma").is_dir():
             raise SystemExit("no hub was set up in the home folder")
+        runs, screen = hub(home)
+        if login and f">{login.strip()}</code>" not in screen:
+            raise SystemExit(f"the sign-in screen doesn't say to run {login}:\n{screen}")
         print(f"first start: a hub set up, {len(tools)} tools", flush=True)
-        _, tools, stderr = session(argv, env)
+        info, tools, stderr = session(argv, env)
         if stderr.strip():
             raise SystemExit(f"the second start wrote:\n{stderr}")
+        if sorted(tools) != sorted(want) or info.get("version") != version:
+            raise SystemExit(f"the second start: {info}, {tools}")
+        if hub(home)[0] != runs:
+            raise SystemExit("the second start has another hub: the first one didn't stay")
         print(f"second start: connected, {len(tools)} tools", flush=True)
     finally:
-        subprocess.run([*program, "stop"], env=env, check=False, timeout=60)
+        subprocess.run([*program, "stop"], env=env, cwd=env["HOME"], check=False, timeout=60)

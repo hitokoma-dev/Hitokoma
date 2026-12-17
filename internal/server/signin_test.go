@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -159,6 +160,19 @@ func TestAgo(t *testing.T) {
 	} {
 		if got := ago(now.Add(-d), now); got != want {
 			t.Errorf("ago(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
+// The sign-in screens give the command the hub was told, for one the usual command doesn't
+// reach, as when npx runs it.
+func TestTheSignInCommand(t *testing.T) {
+	th := newHub(t)
+	from := "npx -y hitokoma@1.2.3 login"
+	hub := New(Options{Log: slog.New(slog.DiscardHandler), Pages: th.Pages, Kit: th.Kit, PublicURL: testutil.PublicURL, LoginCommand: from})
+	for _, path := range []string{"/", "/signin"} {
+		if body := th.with(hub).do(t, req{path: path}).Body.String(); !strings.Contains(body, ">"+from+"</code>") || strings.Contains(body, ">hitokoma login</code>") {
+			t.Errorf("%s: %s", path, body)
 		}
 	}
 }

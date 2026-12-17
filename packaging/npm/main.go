@@ -2,7 +2,7 @@
 // command people install, and one package under @hitokoma/ for each system, with the
 // program for it. npm installs the one that matches the machine, since the first lists them
 // all as optional dependencies, so nothing is downloaded by an install script. Run from the
-// repository's root; scripts/npm-publish.sh publishes the folders.
+// repository's root; publish.mjs publishes the folders.
 //
 //	go run ./packaging/npm -version 0.4.1 -commit 1a2b3c4
 package main
@@ -82,7 +82,7 @@ func main() {
 	var o Options
 	flag.StringVar(&o.Version, "version", "", "the version, as 0.4.1")
 	flag.StringVar(&o.Commit, "commit", "", "the commit it's built from")
-	flag.StringVar(&o.Out, "out", filepath.Join("build", "npm"), "the folder to make the packages in, emptied first")
+	flag.StringVar(&o.Out, "out", filepath.Join("build", "npm"), "the folder to make the packages in; a package there from before is replaced")
 	flag.Parse()
 	o.Systems = Systems
 	if err := Build(o); err != nil {
@@ -94,7 +94,8 @@ func main() {
 // Options say what Build makes.
 type Options struct {
 	program.Source
-	// Out is the folder the packages are made in. What it held is removed.
+	// Out is the folder the packages are made in. One made there before is replaced; what
+	// else it holds is left alone.
 	Out string
 	// Systems are the ones to build programs for. The package people install lists them all
 	// either way.
@@ -110,8 +111,20 @@ func Build(o Options) error {
 	if err != nil {
 		return err
 	}
-	if err := os.RemoveAll(out); err != nil {
-		return err
+	folders := []string{"hitokoma"}
+	for _, s := range Systems {
+		folders = append(folders, s.Folder())
+	}
+	for _, folder := range folders {
+		old := filepath.Join(out, folder)
+		if _, err := os.Stat(old); err == nil {
+			if _, err := os.Stat(filepath.Join(old, "package.json")); err != nil {
+				return fmt.Errorf("%s isn't a package made here: give -out another folder", old)
+			}
+		}
+		if err := os.RemoveAll(old); err != nil {
+			return err
+		}
 	}
 	dir := filepath.Join(o.Root, "packaging", "npm")
 

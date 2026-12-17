@@ -195,7 +195,7 @@ func serve(args []string, stdout, stderr io.Writer) int {
 		Addr: cfg.Addr,
 		Handler: server.New(server.Options{
 			Log: log, Pages: svc, Kit: k, PublicURL: cfg.PublicURL,
-			MCPCommand: mcpLine(cfg.DataDir), SetupCommand: setupLine(cfg.DataDir),
+			MCPCommand: mcpLine(cfg.DataDir), SetupCommand: setupLine(cfg.DataDir), LoginCommand: loginLine(),
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -360,13 +360,22 @@ func mcpLine(dataDir string) string {
 	return line
 }
 
-// setupLine is the command that connects the assistants on the hub's machine, or "" in a
-// container, which can't see them.
+// setupLine is the command that connects the assistants on the hub's machine, or "" where
+// setup can't: in a container, which can't see them, and for a program npm put there for now.
 func setupLine(dataDir string) string {
-	if os.Getenv("HITOKOMA_MCP_COMMAND") != "" {
+	if os.Getenv("HITOKOMA_MCP_COMMAND") != "" || passingSelf() {
 		return ""
 	}
 	return command(dataDir, "setup")
+}
+
+// loginLine is how the sign-in screens tell the owner to sign in. Anyone who reaches the
+// hub sees them, so it names no folder of this machine.
+func loginLine() string {
+	if passingSelf() {
+		return npxLine() + " login"
+	}
+	return "hitokoma login"
 }
 
 // command is a hitokoma command for the hub whose data is in dataDir, as the owner would
@@ -392,14 +401,14 @@ var program = ownName
 // ownName is "hitokoma" when that's the program PATH finds, and otherwise this program's
 // own path: a command copied from a hub started out of a checkout (bin/hitokoma), or from
 // one PATH doesn't lead to, then runs this program and not another or none. An assistant
-// starts `hitokoma mcp` itself and fails outright when PATH doesn't find it. One that npx
-// runs is named as npx runs it: npm may clear it from where it is.
+// starts `hitokoma mcp` itself and fails outright when PATH doesn't find it. One that npm
+// put there for now is named as npx runs it: it may be gone from its path tomorrow.
 func ownName() string {
 	path, err := self()
 	if err != nil {
 		return "hitokoma"
 	}
-	if fromNpx(path) {
+	if passing(path) {
 		return npxLine()
 	}
 	if found, err := exec.LookPath("hitokoma"); err == nil && (samePath(found, path) || npmLauncher(found, path)) {
