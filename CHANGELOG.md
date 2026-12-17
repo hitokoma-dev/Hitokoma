@@ -2,14 +2,14 @@
 
 ## 0.4.0 - unreleased
 
-- Claude Code can wake when you write on a page: subscribe it to the `page_message` MCP
-  event (beta). See [Wake Claude Code when you write](README.md#wake-claude-code-when-you-write).
-- The README has a table of what each assistant can do.
-- [docs/cloud.md](docs/cloud.md) guides connecting ChatGPT, Claude, Gemini and Grok.
-- The skill knows the event. Run `hitokoma setup` again to update its copies.
-- Assistants show Hitokoma's name and icon, and each tool says whether it only reads or replaces something.
-- Claude Desktop installs Hitokoma from one file, `hitokoma-mcp.mcpb`, attached to each
-  release. Hitokoma is listed in the MCP Registry as `io.github.hitokoma-dev/hitokoma`.
+- Claude Code can wake when you write on a page, through the `page_message` MCP event
+  (beta). [How](README.md#wake-claude-code-when-you-write).
+- Claude Desktop installs Hitokoma from one file, `hitokoma-mcp.mcpb`, on each release.
+- Hitokoma is in the MCP Registry as `io.github.hitokoma-dev/hitokoma`.
+- [docs/cloud.md](docs/cloud.md) shows how to connect ChatGPT, Claude, Gemini and Grok.
+- The README lists what each assistant can do.
+- Assistants show Hitokoma's name and icon, and each tool says whether it only reads.
+- The skill knows the event: run `hitokoma setup` again to update it.
 - MCP library 1.9.1.
 
 ## 0.3.0 - 2026-12-16

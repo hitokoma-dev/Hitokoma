@@ -51,22 +51,30 @@ func answers(dataDir string) bool {
 
 // runningVersion is the version of the hub at an address, or "" when none is there.
 func runningVersion(hubURL string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	version, _ := hubVersion(hubURL, 3*time.Second)
+	return version
+}
+
+// hubVersion asks what answers at hubURL for its health, as runningVersion does. answered
+// is false when nothing answered within the time given; version is empty when what
+// answered isn't a hub.
+func hubVersion(hubURL string, within time.Duration) (version string, answered bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hubURL+"/healthz", nil)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	res, err := direct.RoundTrip(req)
 	if err != nil {
-		return ""
+		return "", false
 	}
 	defer func() { _ = res.Body.Close() }()
 	var said struct{ Status, Version string }
 	if json.NewDecoder(io.LimitReader(res.Body, 1<<12)).Decode(&said) != nil || said.Status != "ok" {
-		return ""
+		return "", true
 	}
-	return said.Version
+	return said.Version, true
 }
 
 // listening reports whether anything takes connections at an address such as

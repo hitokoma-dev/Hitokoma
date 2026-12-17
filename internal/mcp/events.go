@@ -274,18 +274,18 @@ func checkEventName(next http.Handler) http.Handler {
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxPollBody+1))
 		_ = r.Body.Close()
 		if err != nil {
-			http.Error(w, "the request couldn't be read", http.StatusBadRequest)
+			http.Error(w, "the request couldn't be read: send it again", http.StatusBadRequest)
 			return
 		}
 		// Keys are matched exactly, as the SDK matches them: Go's own decoding would take
 		// "Name" for "name", and check another field than the one the SDK reads.
 		var msg map[string]json.RawMessage
 		if len(body) > maxPollBody {
-			writeRPCError(w, nil, jsonrpc.CodeInvalidParams, "an events/poll request is a few hundred bytes; this one is too big")
+			writeRPCError(w, nil, jsonrpc.CodeInvalidParams, "an events/poll request is a few hundred bytes; this one is too big: send only name, arguments, cursor, maxEvents and maxAgeMs")
 			return
 		}
 		if json.Unmarshal(body, &msg) != nil || msg == nil {
-			writeRPCError(w, nil, jsonrpc.CodeParseError, "the request isn't a JSON object")
+			writeRPCError(w, nil, jsonrpc.CodeParseError, "the request isn't a JSON object: send one JSON-RPC request as an object")
 			return
 		}
 		name, ok := exactString(msg["params"], "name")

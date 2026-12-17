@@ -36,9 +36,11 @@ type ReplyOut struct {
 
 const keepAnswering = "Call wait_for_messages again to keep answering: the owner sees that an agent is waiting while you do."
 
-// nothingWaits is what an empty answer says. An agent woken by the page_message event has
-// drained the page and stops; one in the wait loop goes on waiting.
-const nothingWaits = "No message waits. If page_message woke you, stop here: the next one wakes you again. " +
+// nothingWaits is what an empty answer says. An agent woken by the page_message event, or
+// that has just subscribed to it, has drained the page and stops; one in the wait loop
+// goes on waiting.
+const nothingWaits = "No message waits. If page_message woke you, or you have just subscribed to it, stop here: " +
+	"the next one wakes you. " +
 	"Otherwise call wait_for_messages again to keep answering (the owner sees that an agent is waiting " +
 	"while you do), or subscribe to page_message if your client offers MCP events."
 

@@ -285,16 +285,20 @@ func TestAMessageIsHintedOncePerPoll(t *testing.T) {
 	}
 }
 
-// ranOut sleeps until the 2-second hold of a collect that returned at `at` counts as run
-// out. The store keeps whole seconds, and the collect read its clock before `at`.
-func ranOut(at time.Time) {
-	time.Sleep(time.Until(at.Truncate(time.Second).Add(2*time.Second + 50*time.Millisecond)))
+// ranOut sleeps until a hold of the given length, taken by a collect that returned at
+// `at`, counts as run out. The store keeps whole seconds, and the collect read its clock
+// before `at`.
+func ranOut(at time.Time, hold time.Duration) {
+	time.Sleep(time.Until(at.Truncate(time.Second).Add(hold + 50*time.Millisecond)))
 }
 
 // Of two holds that ran out a second apart, the poll tells of the later: a client that
 // heard of the first, then restarted from an older cursor, still wakes for the second.
 func TestTheLaterHoldIsTheOneToldOf(t *testing.T) {
-	pages.ShortenHolds(t, 2*time.Second)
+	// Holds a second longer than the gap between the two collects and the store's whole
+	// seconds together, so the second collect can't take the first message back.
+	const hold = 3 * time.Second
+	pages.ShortenHolds(t, hold)
 	hub := testutil.New(t)
 	ctx := t.Context()
 	id := ticketsPage(t, hub)
@@ -303,23 +307,23 @@ func TestTheLaterHoldIsTheOneToldOf(t *testing.T) {
 	q2, _ := hub.Pages.Send(ctx, "incidents", pages.SendIn{ID: id, Key: "m-2", Text: "Two"})
 	p.poll(pages.EventsIn{})
 	saved := p.cursor
-	collect := func() time.Time {
-		if got, _ := hub.Pages.Collect(ctx, hub.Key, "incidents", pages.CollectIn{Limit: 1}); len(got) != 1 {
-			t.Fatalf("the collect: %+v", got)
+	collect := func(want int64) time.Time {
+		if got, _ := hub.Pages.Collect(ctx, hub.Key, "incidents", pages.CollectIn{Limit: 1}); len(got) != 1 || got[0].ID != want {
+			t.Fatalf("the collect, for %d: %+v", want, got)
 		}
 		return time.Now()
 	}
-	first := collect()
+	first := collect(q1.ID)
 	time.Sleep(1050 * time.Millisecond)
-	second := collect()
+	second := collect(q2.ID)
 	// The first hold has run out. The second, taken over a second later in the store's
 	// whole seconds too, hasn't.
-	ranOut(first)
+	ranOut(first, hold)
 	out, _ := hub.Pages.MessageEvents(ctx, pages.EventsIn{Page: "incidents", Cursor: saved})
 	if !strings.HasPrefix(ids(out), fmt.Sprintf("m%d.r", q1.ID)) {
 		t.Fatalf("the first hold to run out: %s", ids(out))
 	}
-	ranOut(second)
+	ranOut(second, hold)
 	out, _ = hub.Pages.MessageEvents(ctx, pages.EventsIn{Page: "incidents", Cursor: saved})
 	if len(out.Events) != 1 || !strings.HasPrefix(ids(out), fmt.Sprintf("m%d.r", q2.ID)) {
 		t.Errorf("from the same cursor after both ran out, the later: %s", ids(out))
@@ -351,5 +355,42 @@ func TestWhatWasLeftOutStaysOut(t *testing.T) {
 	}
 	if out := p.poll(pages.EventsIn{}); ids(out) != fmt.Sprintf("m%d", q3.ID) {
 		t.Errorf("then three, and never two (%d): %s", q2.ID, ids(out))
+	}
+}
+
+// Two messages collected and left unanswered, read again from a cursor saved before them:
+// each gets one event however few a poll may return, the one whose hold ran out last
+// carrying the retry's id.
+func TestEachMessageWakesOnceAcrossPolls(t *testing.T) {
+	pages.ShortenHolds(t, 2*time.Second)
+	hub := testutil.New(t)
+	ctx := t.Context()
+	id := ticketsPage(t, hub)
+	saved := subscribe(t, hub, "incidents").cursor
+	q1, _ := hub.Pages.Send(ctx, "incidents", pages.SendIn{ID: id, Key: "m-1", Text: "One"})
+	q2, _ := hub.Pages.Send(ctx, "incidents", pages.SendIn{ID: id, Key: "m-2", Text: "Two"})
+	if got, _ := hub.Pages.Collect(ctx, hub.Key, "incidents", pages.CollectIn{Limit: 2}); len(got) != 2 {
+		t.Fatalf("the collect: %+v", got)
+	}
+	time.Sleep(3100 * time.Millisecond)
+	want := fmt.Sprintf("m%d m%d.r", q1.ID, q2.ID)
+	for _, max := range []int{1, 2, 3} {
+		p := &poller{t: t, hub: hub, page: "incidents", cursor: saved}
+		var all []string
+		for range 4 {
+			out := p.poll(pages.EventsIn{Max: max})
+			if ids(out) != "" {
+				all = append(all, ids(out))
+			}
+			if !out.HasMore {
+				break
+			}
+		}
+		if got := strings.Join(all, " "); len(all) == 0 || !strings.HasPrefix(got, want) || strings.Count(got, " ") != 1 {
+			t.Errorf("at most %d an answer: %q, want %q…", max, got, want)
+		}
+		if out := p.poll(pages.EventsIn{}); len(out.Events) != 0 {
+			t.Errorf("at most %d an answer, then nothing more: %s", max, ids(out))
+		}
 	}
 }

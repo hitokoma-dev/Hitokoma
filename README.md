@@ -352,9 +352,10 @@ start the local hub. To bring back a hub with a public address, run the same
 - On a shared machine use `-no-open` to keep the one-time login link out of
   the browser launch arguments.
 - The Claude Desktop bundle carries its own copy of the program and uses the same
-  `~/.hitokoma`. Its hub keeps running after Claude quits: `hitokoma stop` stops it.
-  Its macOS program isn't signed with an Apple Developer ID; if macOS won't run it, use
-  the installer.
+  `~/.hitokoma`. Its hub keeps running after Claude quits. To sign in again
+  (`hitokoma login`) or stop it (`hitokoma stop`), install the command as in
+  [Quick start](#quick-start); it works on the same hub. The bundle's macOS program
+  isn't signed with an Apple Developer ID; if macOS won't run it, use the installer.
 
 ## Develop
 

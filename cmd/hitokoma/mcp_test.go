@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/http/httptrace"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -616,6 +617,37 @@ func TestTheKeyIsNotSentAfterARedirect(t *testing.T) {
 	}
 }
 
+// Another program listening where the hub last ran, such as a web server someone is
+// developing on the hub's port, never gets the key: the command stops and says why.
+func TestTheKeyIsNotSentToAnotherProgram(t *testing.T) {
+	var mu sync.Mutex
+	var keys []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		keys = append(keys, r.Header.Get("Authorization"))
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(other.Close)
+	dir := t.TempDir()
+	if err := local.WriteKey(dir, "hk_secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := local.WriteURL(dir, other.URL); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	code := mcpCommand([]string{"-data-dir", dir}, io.NopCloser(strings.NewReader("")), nopWriteCloser{io.Discard}, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), "Something other than the hub is listening at "+other.URL) {
+		t.Errorf("the command: %d %q", code, stderr.String())
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if slices.ContainsFunc(keys, func(k string) bool { return k != "" }) {
+		t.Errorf("the key went to another program: %q", keys)
+	}
+}
+
 // rawStdio runs `hitokoma mcp` for a data folder and talks to it in JSON lines, as a
 // client that sends whatever it likes does. ask sends one request and returns the answer.
 func rawStdio(t *testing.T, dir string) (ask func(line string) map[string]any) {
@@ -709,8 +741,14 @@ func TestAnOlderHubOffersNoEvents(t *testing.T) {
 		func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 			return &sdk.CallToolResult{}, nil
 		})
-	srv := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return plain },
+	// A 0.3.0 hub: its health, and MCP.
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"ok","version":"0.3.0"}`))
+	})
+	mux.Handle("/", sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return plain },
 		&sdk.StreamableHTTPOptions{Stateless: true}))
+	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
 	if err := local.WriteURL(dir, srv.URL); err != nil {

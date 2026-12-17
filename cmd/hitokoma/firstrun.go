@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/hitokoma-dev/hitokoma/internal/config"
@@ -54,8 +55,17 @@ func setUpFirst(dir string, stderr io.Writer) (hub local.Hub, ok bool, err error
 		hub, err := waitForHub(dir, time.Minute)
 		return hub, err == nil, err
 	}
+	// Another start may have set the hub up between this one's first look and the lock.
+	if hub, err := local.Read(dir); !errors.Is(err, local.ErrNoURL) {
+		return hub, err == nil, err
+	}
 	if !fresh(dir) {
 		return local.Hub{}, false, nil
+	}
+	// The folder will hold the key and every page: private to its owner, as the hub makes
+	// one, even if it was there already.
+	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a folder: its owner needs the execute bit to open it
+		return local.Hub{}, false, fmt.Errorf("couldn't make %s private to you (%w): point -data-dir at a folder of your own", dir, err)
 	}
 	// A hub for this machine alone, whatever this process was started with: a sign-in page
 	// opens only for an address on this machine.
@@ -63,14 +73,17 @@ func setUpFirst(dir string, stderr io.Writer) (hub local.Hub, ok bool, err error
 		return local.Hub{}, false, err
 	}
 	// Nobody here can choose another port, as setup's -addr would: the address is kept in
-	// the data folder, so any free one does.
+	// the data folder, so any free one does. The usual one, or one near it, rather than one
+	// of the ports the system hands out to programs, which another may hold next time.
 	addr := firstRunAddr
+	for port := 8080; addr == "" && port < 8100; port++ {
+		if a := net.JoinHostPort("127.0.0.1", strconv.Itoa(port)); !listening(a) {
+			addr = a
+		}
+	}
 	if addr == "" {
-		addr = defaultAddr
-		if listening(addr) {
-			if addr, err = freeLoopbackAddr(); err != nil {
-				return local.Hub{}, false, err
-			}
+		if addr, err = freeLoopbackAddr(); err != nil {
+			return local.Hub{}, false, err
 		}
 	}
 	if err := ensureHub(dir, addr, ""); err != nil {
@@ -152,8 +165,13 @@ func freeLoopbackAddr() (string, error) {
 
 // openSignIn makes a sign-in link and opens it in the owner's browser. The link is never
 // printed: it works once, and whoever has it signs in as the owner. opened is false when
-// there's no browser to open it in.
+// there's no browser to open it in, and for an address that isn't on this machine: a
+// mistyped public name would hand the link to whoever holds it, so the owner signs in
+// there with `hitokoma login`, which shows where the link goes.
 func openSignIn(st *store.Store, public string) (opened bool, err error) {
+	if u, err := url.Parse(public); err != nil || !config.IsLoopback(u.Hostname()) {
+		return false, nil
+	}
 	token, err := st.NewSignInLink(context.Background(), config.SignInLinkTTL)
 	if err != nil {
 		return false, fmt.Errorf("make a sign-in link: %w", err)

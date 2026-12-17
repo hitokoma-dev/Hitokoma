@@ -13,9 +13,10 @@ This guide is the same, for doing it yourself.
 
 ## 1. What a public address exposes
 
-With a public address, anyone can reach the hub's sign-in page and its shared links.
-Everything else still needs a credential: your pages need your sign-in, and each app
-needs your **Allow**. Read the [security model](../SECURITY.md) first. On a company
+With a public address, anyone can reach the hub's sign-in page, its shared links, and
+the parts every app needs before it signs in: a health check, the page kit's files, and
+the OAuth addresses an app reads and registers at. Your pages and the agent tools still
+need a credential: your pages need your sign-in, and each app needs your **Allow**. Read the [security model](../SECURITY.md) first. On a company
 network, check with the administrator before making anything reachable from outside.
 
 ## 2. Get an address

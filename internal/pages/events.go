@@ -156,11 +156,18 @@ func (s *Service) MessageEvents(ctx context.Context, in EventsIn) (EventsOut, er
 		return EventsOut{}, err
 	}
 	// The retry takes a place of its own, unless its message is among those that fit: then
-	// that message's one event carries the retry's id.
+	// that message's one event carries the retry's id. When its message comes in a later
+	// answer, the retry waits for it, so the message gets one event and not two; until
+	// then the cursor keeps the time of the poll before, so the later poll still finds the
+	// hold that ran out.
 	room := limit
 	fits := marks[:min(limit, len(marks))]
+	later := false
 	if waits && !slices.ContainsFunc(fits, func(m store.Mark) bool { return m.ID == again.ID }) {
-		room--
+		later = len(marks) > limit && again.ID > fits[len(fits)-1].ID
+		if !later {
+			room--
+		}
 	}
 	after := c.after
 	for i, mk := range marks {
@@ -179,7 +186,7 @@ func (s *Service) MessageEvents(ctx context.Context, in EventsIn) (EventsOut, er
 		}
 		out.Events = append(out.Events, e)
 	}
-	if waits {
+	if waits && !later {
 		out.Events = append([]Occurrence{retry}, out.Events...)
 	}
 	if !out.HasMore {
@@ -187,7 +194,13 @@ func (s *Service) MessageEvents(ctx context.Context, in EventsIn) (EventsOut, er
 		// replies after it are nothing to wake for.
 		after = max(after, last)
 	}
-	out.Cursor = eventCursor(pageID, after, now)
+	// The cursor's time never goes back, even if the machine's clock does: a hold that ran
+	// out is told of once.
+	polled := now
+	if later || c.polled.After(now) {
+		polled = c.polled
+	}
+	out.Cursor = eventCursor(pageID, after, polled)
 	// A poll with a cursor is a client's second or later: a client that keeps polling.
 	s.bell().seen(pageID)
 	return out, nil

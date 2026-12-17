@@ -97,19 +97,33 @@ jobs:
       PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.34/mcp-publisher_linux_amd64.tar.gz
       PUBLISHER_SHA256: 30151c42b54148b753b35822aad96b3c408455adbd253a88a41acf94b00a8692
     steps:
+      # Checked before anything uses it: a release's tag, such as v0.4.0, and nothing else.
+      - name: The tag
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "$TAG isn't a release tag such as v0.4.0" >&2
+            exit 1
+          fi
+      # The tag itself, never a branch of the same name: its server.json is the entry.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
-      # The bundle the release carries, the one checksums.txt lists, and checksums.txt as
-      # this repository's release workflow built it.
+          ref: refs/tags/${{ env.TAG }}
+      # The bundle the release carries and the one checksums.txt lists, checksums.txt as
+      # this workflow built it from this tag's commit, and the version the bundle says.
       - name: The release's bundle, checked
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "$TAG isn't a release tag such as v0.4.0" >&2; exit 1 ;; esac
           gh release download "$TAG" --pattern hitokoma-mcp.mcpb --pattern checksums.txt --dir release
           (cd release && grep ' hitokoma-mcp.mcpb$' checksums.txt | sha256sum -c -)
-          gh attestation verify release/checksums.txt --repo "$GITHUB_REPOSITORY"
+          gh attestation verify release/checksums.txt --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG" --source-digest "$(git rev-parse HEAD)"
+          said=$(unzip -p release/hitokoma-mcp.mcpb manifest.json | jq -r .version)
+          if [ "$said" != "${TAG#v}" ]; then
+            echo "The bundle says version $said, the tag $TAG" >&2
+            exit 1
+          fi
       - name: server.json for this release
         run: |
           base="https://github.com/$GITHUB_REPOSITORY"

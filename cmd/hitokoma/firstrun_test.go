@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -117,14 +118,21 @@ func TestTheFirstRunSetsUpAHub(t *testing.T) {
 	}
 }
 
-// Asked not to open a browser, the first start says how to sign in.
+// Asked not to open a browser, the first start says how to sign in. An empty folder that
+// was there already, open to others, is made private before the key goes in it.
 func TestTheFirstRunWithoutABrowser(t *testing.T) {
 	dir, opened := firstRunHere(t)
+	if err := os.Mkdir(dir, 0o755); err != nil { //nolint:gosec // a folder open to others, on purpose
+		t.Fatal(err)
+	}
 	t.Setenv("HITOKOMA_NO_OPEN", "1")
 	cs, stderr := firstRun(t, dir)
 	if _, err := cs.ListTools(t.Context(), nil); err != nil || len(opened()) != 0 ||
 		!strings.Contains(stderr.String(), "To sign in, run: ") {
 		t.Errorf("no browser, and the command to sign in: %v, %q, %q", err, opened(), stderr)
+	}
+	if info, err := os.Stat(dir); runtime.GOOS != "windows" && (err != nil || info.Mode().Perm() != 0o700) {
+		t.Errorf("the folder's mode: %v, %v", info.Mode(), err)
 	}
 }
 
@@ -163,5 +171,27 @@ func TestTheFirstRunLeavesAnUsedFolderAlone(t *testing.T) {
 	code := mcpCommand([]string{"-first-run", "-data-dir", dir}, io.NopCloser(strings.NewReader("")), nopWriteCloser{io.Discard}, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "No hub has run on") || len(opened()) != 0 || answers(dir) {
 		t.Errorf("left alone: %d %q, %d opened", code, stderr.String(), len(opened()))
+	}
+}
+
+// A sign-in link opens in the browser only at an address on this machine: at a public one,
+// mistyped perhaps, the owner runs login and sees where the link goes.
+func TestASignInOpensOnlyOnThisMachine(t *testing.T) {
+	st, err := store.Open(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	opened := browser(t)
+	for _, public := range []string{"https://pages.example.com", "http://192.168.1.5:8080", "not a url"} {
+		if ok, err := openSignIn(st, public); ok || err != nil {
+			t.Errorf("%s: %v, %v", public, ok, err)
+		}
+	}
+	if ok, err := openSignIn(st, "http://127.0.0.1:8080"); !ok || err != nil {
+		t.Errorf("this machine: %v, %v", ok, err)
+	}
+	if len(*opened) != 1 || !strings.HasPrefix((*opened)[0], "http://127.0.0.1:8080/signin#t=") {
+		t.Errorf("opened: %q", *opened)
 	}
 }
