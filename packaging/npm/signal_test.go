@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +21,9 @@ func answers(t *testing.T, dir string) bool {
 	if err != nil {
 		return false
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, hub.URL+"/healthz", nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hub.URL+"/healthz", nil)
 	if err != nil {
 		return false
 	}

@@ -104,6 +104,9 @@ if (!numbers(version) && !flags.includes("--dry-run"))
 // A test version gets the tag "next". npm also makes the first version of a new package its
 // "latest", whatever it's tagged, until a release takes that over.
 const tag = version.includes("-") ? "next" : "latest";
+// All of them to that registry, whatever npm's settings say: a scope set there would take
+// hitokoma, which has none, to its own.
+const to = [`--registry=${registry}/`, `--@hitokoma:registry=${registry}/`, "--scope="];
 const send = [];
 for (const p of all) {
   const [{ filename, files }] = JSON.parse(
@@ -119,6 +122,8 @@ for (const p of all) {
   const there = await onNpm(p.name);
   const has = there?.versions?.[version];
   const tagged = there?.["dist-tags"]?.[tag];
+  // A tag on a version this can't place among the others stays where it is.
+  const behind = !tagged || !numbers(version) || newer(version, tagged);
   if (has && has.dist?.integrity !== integrity)
     stop(
       `npm has ${p.name} ${version} with other contents, and a version there can't be changed. ` +
@@ -126,22 +131,19 @@ for (const p of all) {
     );
   if (has) {
     console.log(`npm has ${p.name} ${version} already`);
-    if (tagged !== version && !(tagged && newer(tagged, version)))
+    if (tagged !== version && behind)
       console.error(
-        `Its "${tag}" is ${tagged ?? "unset"}. To move it: npm dist-tag add ${p.name}@${version} ${tag}`,
+        `Its "${tag}" is ${tagged ?? "unset"}. To move it: npm dist-tag add ${p.name}@${version} ${tag} ${to.join(" ")}`,
       );
     continue;
   }
-  if (tagged && newer(tagged, version))
+  if (!behind)
     stop(
-      `npm's ${tag} ${p.name} is ${tagged}, newer than ${version}. Nothing was published: ` +
+      `npm's ${tag} ${p.name} is ${tagged}, which isn't older than ${version}. Nothing was published: ` +
         "it would become what people install.",
     );
   send.push({ name: p.name, file });
 }
-// All of them to that registry, whatever npm's settings say: a scope set there would take
-// hitokoma, which has none, to its own.
-const to = [`--registry=${registry}/`, `--@hitokoma:registry=${registry}/`, "--scope="];
 for (const { name, file } of send) {
   try {
     execFileSync("npm", ["publish", file, "--access", "public", "--tag", tag, ...to, ...flags], {

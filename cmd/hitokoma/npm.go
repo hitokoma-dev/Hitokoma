@@ -54,10 +54,12 @@ func npmLauncher(found, path string) bool {
 	modules := real(filepath.Join(filepath.Dir(bin), "lib", "node_modules"))
 	if runtime.GOOS == "windows" {
 		modules = real(filepath.Join(bin, "node_modules"))
+		if !strings.EqualFold(filepath.Base(found), "hitokoma.cmd") {
+			return false
+		}
 		body, err := os.ReadFile(found) //nolint:gosec // the command on PATH, read to see what it starts
 		starts := strings.ToLower(strings.ReplaceAll(string(body), "/", `\`))
-		if err != nil || !strings.EqualFold(filepath.Base(found), "hitokoma.cmd") ||
-			!strings.Contains(starts, `\node_modules\hitokoma\bin\hitokoma.js`) {
+		if err != nil || !strings.Contains(starts, `\node_modules\hitokoma\bin\hitokoma.js`) {
 			return false
 		}
 	} else if real(found) != real(filepath.Join(modules, "hitokoma", "bin", "hitokoma.js")) {

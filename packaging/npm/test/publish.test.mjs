@@ -150,7 +150,10 @@ test("run again, it sends only what npm lacks", options, async (t) => {
   const { code, said, sent } = await run();
   assert.equal(code, 0, said);
   assert.match(said, /npm has @hitokoma\/darwin-arm64 1\.2\.0 already/);
-  assert.match(said, /npm dist-tag add @hitokoma\/darwin-arm64@1\.2\.0 latest/);
+  assert.match(
+    said,
+    /npm dist-tag add @hitokoma\/darwin-arm64@1\.2\.0 latest --registry=\S+ --@hitokoma:registry=\S+ --scope=/,
+  );
   assert.deepEqual(sent, inOrder("1.2.0", "latest").slice(1));
 });
 
@@ -163,7 +166,7 @@ for (const [what, change, says] of [
   [
     "a newer latest",
     ({ has }) => (has.hitokoma.latest = "1.10.0"),
-    /latest hitokoma is 1\.10\.0, newer than 1\.2\.0/,
+    /latest hitokoma is 1\.10\.0, which isn't older than 1\.2\.0/,
   ],
   ["no answer", ({ has }) => (has.hitokoma = 503), /npm answered 503 about hitokoma/],
   [
@@ -229,14 +232,18 @@ test("an older test version doesn't take next back", options, async (t) => {
   assert.equal(missing.code, 1);
   assert.match(
     missing.said,
-    /next @hitokoma\/darwin-arm64 is 1\.2\.0-rc\.10, newer than 1\.2\.0-rc\.2/,
+    /next @hitokoma\/darwin-arm64 is 1\.2\.0-rc\.10, which isn't older than 1\.2\.0-rc\.2/,
   );
+  for (const name of names) has[name].next = "1.3.0-beta.1";
+  const unplaced = await run();
+  assert.equal(unplaced.code, 1);
+  assert.match(unplaced.said, /1\.3\.0-beta\.1, which isn't older than/);
   for (const name of names)
     has[name].versions["1.2.0-rc.2"] = integrity(name.replace("@hitokoma/", ""));
   const there = await run();
   assert.equal(there.code, 0, there.said);
   assert.doesNotMatch(there.said, /dist-tag/);
-  assert.deepEqual([...missing.sent, ...there.sent], []);
+  assert.deepEqual([...missing.sent, ...unplaced.sent, ...there.sent], []);
 });
 
 test("a development build is only rehearsed", options, async (t) => {
