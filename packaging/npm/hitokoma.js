@@ -5,7 +5,7 @@
 
 const { spawn } = require("node:child_process");
 const { constants } = require("node:os");
-const { delimiter, dirname, join } = require("node:path");
+const { delimiter, dirname, join, normalize } = require("node:path");
 
 const { optionalDependencies: versions } = require("../package.json");
 const windows = process.platform === "win32";
@@ -44,14 +44,13 @@ const program = join(folder, "bin", windows ? "hitokoma.exe" : "hitokoma");
 // npm puts the commands of the project it runs in, and of every folder above it, first on
 // PATH. The program opens the sign-in page with the system's own opener and looks for
 // assistants by name: a project's package mustn't answer for any of them.
+const COMMANDS = /(^|[\\/])node_modules[\\/]+\.bin[\\/]*$/i;
 const env = { ...process.env };
 for (const key of Object.keys(env)) {
   if (key.toUpperCase() !== "PATH") continue;
   env[key] = env[key]
     .split(delimiter)
-    .filter(
-      (dir) => !/(^|[\\/])node_modules[\\/]+\.bin[\\/]*$/i.test(dir.replaceAll('"', "").trim()),
-    )
+    .filter((dir) => !COMMANDS.test(normalize(dir.replaceAll('"', "").trim())))
     .join(delimiter);
 }
 

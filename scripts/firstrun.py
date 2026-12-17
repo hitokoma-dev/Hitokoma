@@ -2,6 +2,8 @@
 assistant does, in a home folder no hub has run in, and checking that the first start sets a
 hub up and lists its tools, and that the second just connects."""
 
+import contextlib
+import http.cookiejar
 import json
 import os
 import signal
@@ -9,6 +11,7 @@ import sqlite3
 import subprocess
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 # How long a session may take, npm's own work included.
@@ -44,22 +47,23 @@ def session(argv, env):
         if os.name == "nt":
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], check=False)
         else:
-            os.killpg(proc.pid, signal.SIGKILL)
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
 
     late = threading.Timer(WITHIN, end)
     late.start()
     try:
-        return talk(proc)
+        return talk(proc, end)
     except BaseException:
-        if proc.poll() is None:
-            end()
+        end()
+        proc.wait()
         raise
     finally:
         late.cancel()
 
 
-def talk(proc):
-    """The session itself, with the command running as proc."""
+def talk(proc, end):
+    """The session itself, with the command running as proc, and end to end it."""
 
     def call(id, method, params):
         proc.stdin.write(
@@ -68,7 +72,7 @@ def talk(proc):
         proc.stdin.flush()
         line = proc.stdout.readline()
         if not line:
-            proc.kill()
+            end()
             raise SystemExit(f"{method}: no answer. stderr:\n{proc.stderr.read()}")
         answer = json.loads(line)
         if "error" in answer:
@@ -94,12 +98,30 @@ def talk(proc):
     return init["serverInfo"], tools, stderr
 
 
-def hub(home):
-    """The hub in home: its process, its version, and its sign-in screen, which anyone gets."""
-    data = home / ".hitokoma"
-    with sqlite3.connect(data / "hitokoma.db") as db:
+def address(home):
+    """Where the hub in home answers."""
+    with sqlite3.connect(home / ".hitokoma" / "hitokoma.db") as db:
         (url,) = db.execute("SELECT value FROM settings WHERE name = 'public_url'").fetchone()
     db.close()
+    return url
+
+
+def signed_in(program, env, home):
+    """The hub's home page, as its owner gets it with the link `hitokoma login` prints."""
+    login = [*program, "login"]
+    said = subprocess.run(
+        login, env=env, cwd=env["HOME"], check=True, timeout=60, capture_output=True, text=True
+    )
+    token = said.stdout.split("#t=")[1].strip()
+    cookies = urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    form = urllib.parse.urlencode({"t": token}).encode()
+    browser = urllib.request.build_opener(cookies)
+    return browser.open(address(home) + "/signin", form, timeout=10).read().decode()
+
+
+def hub(home):
+    """The hub in home: its process, its version, and its sign-in screen, which anyone gets."""
+    data, url = home / ".hitokoma", address(home)
     health = json.load(urllib.request.urlopen(url + "/healthz", timeout=10))
     try:
         screen = urllib.request.urlopen(url, timeout=10).read()
@@ -108,10 +130,10 @@ def hub(home):
     return (data / "pid").read_text(encoding="utf-8"), health["version"], screen.decode()
 
 
-def check(program, env, home, version, want, login=""):
+def check(program, env, home, version, want, login="", connect=""):
     """Starts program, a command line, twice in home, and stops its hub at the end. want is
-    the tools it should list; login is how it should tell the owner to sign in, if that's to
-    be checked."""
+    the tools it should list; login is how it should tell the owner to sign in, and connect
+    how its empty home page says to connect an assistant, if those are to be checked."""
     argv = [*program, "mcp", "-first-run"]
     print("runs:", " ".join(argv), flush=True)
     try:
@@ -131,6 +153,8 @@ def check(program, env, home, version, want, login=""):
             raise SystemExit(f"the hub is {runs}, the package {version}")
         if login and f">{login.strip()}</code>" not in screen:
             raise SystemExit(f"the sign-in screen doesn't say to run {login}:\n{screen}")
+        if connect and connect not in signed_in(program, env, home):
+            raise SystemExit(f"the home page doesn't say to run {connect}")
         print(f"first start: a hub set up, {len(tools)} tools", flush=True)
         info, tools, stderr = session(argv, env)
         if stderr.strip():

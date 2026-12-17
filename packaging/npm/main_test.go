@@ -100,13 +100,9 @@ func TestOnlyThePackagesAreReplaced(t *testing.T) {
 	if _, err := os.Stat(stale); err == nil {
 		t.Error("a package from before is still there")
 	}
-	// This very repository, cloned as hitokoma.
-	checkout, err := os.ReadFile("../../package.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+	// An installed hitokoma has the same package.json as one made here.
 	mine := filepath.Join(out, "hitokoma", "notes.txt")
-	if err := errors.Join(put(mine, nil, 0o600), put(filepath.Join(out, "hitokoma", "package.json"), checkout, 0o600)); err != nil {
+	if err := errors.Join(put(mine, nil, 0o600), os.Remove(filepath.Join(out, "hitokoma", madeFile))); err != nil {
 		t.Fatal(err)
 	}
 	if err := Build(o); err == nil || !strings.Contains(err.Error(), "give -out another folder") {

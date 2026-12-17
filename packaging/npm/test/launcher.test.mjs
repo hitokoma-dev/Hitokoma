@@ -14,7 +14,7 @@ const name = `@hitokoma/${process.platform}-${process.arch}`;
 const options = { skip: process.platform === "win32" };
 
 /** Lays the packages out as npm does, with program as the program; returns the launcher. */
-function installed(t, { version = "1.0.0", beside = true, program = "" }) {
+function installed(t, { called = name, version = "1.0.0", beside = true, program = "" }) {
   const top = mkdtempSync(join(tmpdir(), "hitokoma-launcher-"));
   t.after(() => rmSync(top, { recursive: true, force: true }));
   const main = join(top, "inner", "node_modules", "hitokoma");
@@ -23,7 +23,7 @@ function installed(t, { version = "1.0.0", beside = true, program = "" }) {
   mkdirSync(join(system, "bin"), { recursive: true });
   const described = { name: "hitokoma", optionalDependencies: { [name]: "1.0.0" } };
   writeFileSync(join(main, "package.json"), JSON.stringify(described));
-  writeFileSync(join(system, "package.json"), JSON.stringify({ name, version }));
+  writeFileSync(join(system, "package.json"), JSON.stringify({ name: called, version }));
   copyFileSync(join(here, "..", "hitokoma.js"), join(main, "bin", "hitokoma.js"));
   const file = join(system, "bin", "hitokoma");
   writeFileSync(file, `#!${process.execPath}\n${program}`);
@@ -52,6 +52,8 @@ test("a project's own commands are off the program's PATH", options, (t) => {
   const path = [
     "/work/app/node_modules/.bin",
     "/work/node_modules/.bin/",
+    "/work/node_modules/.bin/.",
+    "/work/node_modules/app/../.bin",
     "\\work\\Node_Modules\\.BIN\\",
     '"/work/my app/node_modules/.bin"',
     "/usr/bin",
@@ -71,6 +73,8 @@ test("another version's program, found in a folder above, isn't run", options, (
   assert.equal(ran.status, 1);
   assert.equal(ran.stdout, "");
   assert.match(ran.stderr, /npm didn't install @hitokoma\/\S+ 1\.0\.0/);
+  const another = installed(t, { program, called: "@hitokoma/another" });
+  assert.equal(spawnSync(process.execPath, [another], { encoding: "utf8" }).stdout, "");
   const same = installed(t, { program, beside: false });
   assert.equal(spawnSync(process.execPath, [same], { encoding: "utf8" }).stdout, "ran\n");
 });
@@ -80,8 +84,18 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     const launcher = installed(t, {
       program: "console.log(process.pid); setInterval(() => {}, 1e3);",
     });
-    const command = spawn(process.execPath, [launcher], { stdio: ["ignore", "pipe", "inherit"] });
-    t.after(() => command.kill("SIGKILL"));
+    // In a process group of its own, so that nothing it started outlives the test.
+    const command = spawn(process.execPath, [launcher], {
+      stdio: ["ignore", "pipe", "inherit"],
+      detached: true,
+    });
+    t.after(() => {
+      try {
+        process.kill(-command.pid, "SIGKILL");
+      } catch {
+        // All ended.
+      }
+    });
     const late = new Promise((done) => setTimeout(done, 10_000, "still running").unref());
     const started = new Promise((done) => command.stdout.once("data", (d) => done(Number(d))));
     const pid = await Promise.race([started, late]);
@@ -93,9 +107,6 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
         return false;
       }
     };
-    t.after(() => {
-      if (alive()) process.kill(pid, "SIGKILL");
-    });
     assert.ok(alive());
     const ended = new Promise((done) => command.once("exit", (code) => done(code)));
     command.kill(signal);

@@ -22,7 +22,8 @@ var self = os.Executable
 
 // passing says whether the program at path is one npm put there for now.
 func passing(path string) bool {
-	if !slices.Contains(strings.Split(filepath.ToSlash(path), "/"), "node_modules") {
+	modules := func(folder string) bool { return strings.EqualFold(folder, "node_modules") }
+	if !slices.ContainsFunc(strings.Split(filepath.ToSlash(path), "/"), modules) {
 		return false
 	}
 	found, err := exec.LookPath("hitokoma")
@@ -41,7 +42,7 @@ func npxLine() string { return "npx -y hitokoma@" + version.Version }
 // npmLauncher says whether found, the hitokoma on PATH, is the launcher of the global npm
 // install that path, this program, belongs to. npm lays a global install out in one way: on
 // macOS and Linux bin/hitokoma is a link into lib/node_modules beside bin, and on Windows
-// hitokoma.cmd is beside node_modules. A link made by hand to one project's copy is neither.
+// hitokoma.cmd, beside node_modules, starts the launcher in it. A link made by hand to one project's copy is neither.
 func npmLauncher(found, path string) bool {
 	real := func(path string) string {
 		if to, err := filepath.EvalSymlinks(path); err == nil {
@@ -53,7 +54,10 @@ func npmLauncher(found, path string) bool {
 	modules := real(filepath.Join(filepath.Dir(bin), "lib", "node_modules"))
 	if runtime.GOOS == "windows" {
 		modules = real(filepath.Join(bin, "node_modules"))
-		if !strings.EqualFold(filepath.Base(found), "hitokoma.cmd") {
+		body, err := os.ReadFile(found) //nolint:gosec // the command on PATH, read to see what it starts
+		starts := strings.ToLower(strings.ReplaceAll(string(body), "/", `\`))
+		if err != nil || !strings.EqualFold(filepath.Base(found), "hitokoma.cmd") ||
+			!strings.Contains(starts, `\node_modules\hitokoma\bin\hitokoma.js`) {
 			return false
 		}
 	} else if real(found) != real(filepath.Join(modules, "hitokoma", "bin", "hitokoma.js")) {

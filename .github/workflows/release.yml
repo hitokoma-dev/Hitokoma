@@ -10,9 +10,11 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
-# One at a time for a tag: a run by hand waits for the one it finishes.
+# One at a time, in order: two at once could leave the older release as the latest one on npm
+# and Docker. Every run waits its turn; without queue, a third would cancel the second.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
+  queue: max
 
 permissions:
   contents: read

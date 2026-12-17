@@ -98,7 +98,10 @@ def main():
         home.mkdir()
         npx = [shutil.which("npx"), "-y", "hitokoma"]
         login = f"npx -y hitokoma@{version} login\n"
-        firstrun.check(npx, firstrun.environment(home, **npm), home, version, tools, login)
+        env = firstrun.environment(home, **npm)
+        shell = "cmd /c " if os.name == "nt" else ""
+        connect = f"claude mcp add -s user hitokoma -- {shell}npx -y hitokoma@{version} mcp"
+        firstrun.check(npx, env, home, version, tools, login, connect)
 
         home = tmp / "global-home"
         home.mkdir()
@@ -109,7 +112,7 @@ def main():
         install = [shutil.which("npm"), "install", "-g", f"hitokoma@{version}"]
         subprocess.run(install, env=env, check=True, timeout=300)
         program = [shutil.which("hitokoma", path=str(bin))]
-        firstrun.check(program, env, home, version, tools, "hitokoma login\n")
+        firstrun.check(program, env, home, version, tools, "hitokoma login\n", ">hitokoma setup<")
 
 
 if __name__ == "__main__":

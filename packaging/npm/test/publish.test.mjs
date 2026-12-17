@@ -31,7 +31,7 @@ const systems = [
 const names = [...systems.map((s) => `@hitokoma/${s}`), "hitokoma"];
 
 /** Makes the packages at a version, and a registry that has what `has` says: for a name, its
- * versions with their integrity, and its latest; or a status to answer with. */
+ * versions with their integrity, its latest and its next; or a status to answer with. */
 async function setUp(t, version, has = {}) {
   const dir = mkdtempSync(join(tmpdir(), "hitokoma-publish-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -43,11 +43,12 @@ async function setUp(t, version, has = {}) {
     const [os, cpu] = s.split("-");
     make(s, { name: `@hitokoma/${s}`, version, os: [os], cpu: [cpu] });
     const program = os === "win32" ? "hitokoma.exe" : "hitokoma";
-    writeFileSync(join(dir, "made", s, "bin", program), "program");
+    writeFileSync(join(dir, "made", s, "bin", program), "program", { mode: 0o755 });
   }
   const optionalDependencies = Object.fromEntries(names.slice(0, -1).map((n) => [n, version]));
-  make("hitokoma", { name: "hitokoma", version, optionalDependencies });
-  writeFileSync(join(dir, "made", "hitokoma", "bin", "hitokoma.js"), "launcher");
+  const command = { hitokoma: "bin/hitokoma.js" };
+  make("hitokoma", { name: "hitokoma", version, bin: command, optionalDependencies });
+  writeFileSync(join(dir, "made", "hitokoma", "bin", "hitokoma.js"), "launcher", { mode: 0o755 });
 
   const npm = execFileSync("which", ["npm"], { encoding: "utf8" }).trim();
   const bin = join(dir, "bin");
@@ -68,7 +69,7 @@ async function setUp(t, version, has = {}) {
     ]);
     res.end(
       JSON.stringify({
-        "dist-tags": { latest: there?.latest },
+        "dist-tags": { latest: there?.latest, next: there?.next },
         versions: Object.fromEntries(versions),
       }),
     );
@@ -98,7 +99,7 @@ async function setUp(t, version, has = {}) {
           : [];
         const sent = lines.map((line) => {
           const [, file, tag] = line.match(
-            /([^/ ]+)\.tgz --access public --tag (\S+) --registry=(\S+) --@hitokoma:registry=\3 --provenance$/,
+            /([^/ ]+)\.tgz --access public --tag (\S+) --registry=(\S+) --@hitokoma:registry=\3 --scope= --provenance$/,
           );
           return `${file} ${tag}`;
         });
@@ -173,19 +174,40 @@ for (const [what, change, says] of [
   [
     "a program missing",
     ({ dir }) => rmSync(join(dir, "made", "win32-x64", "bin", "hitokoma.exe")),
-    /isn't @hitokoma\/win32-x64 with its program/,
+    /@hitokoma\/win32-x64, packed, doesn't hold its program/,
   ],
   [
     "a launcher missing",
     ({ dir }) => rmSync(join(dir, "made", "hitokoma", "bin", "hitokoma.js")),
-    /isn't hitokoma with its program/,
+    /hitokoma, packed, doesn't hold its program, bin\/hitokoma\.js/,
+  ],
+  [
+    "a program left out of its package",
+    ({ dir }) => {
+      const file = join(dir, "made", "linux-x64", "package.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), files: ["lib"] }));
+    },
+    /@hitokoma\/linux-x64, packed, doesn't hold its program/,
+  ],
+  [
+    "no hitokoma command",
+    ({ dir }) => {
+      const file = join(dir, "made", "hitokoma", "package.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file)), bin: {} }));
+    },
+    /has no hitokoma command/,
   ],
   [
     "a system hitokoma doesn't ask for",
     ({ dir }) =>
       writeFileSync(
         join(dir, "made", "hitokoma", "package.json"),
-        JSON.stringify({ name: "hitokoma", version: "1.2.0", optionalDependencies: {} }),
+        JSON.stringify({
+          name: "hitokoma",
+          version: "1.2.0",
+          bin: { hitokoma: "bin/hitokoma.js" },
+          optionalDependencies: {},
+        }),
       ),
     /isn't @hitokoma\/darwin-arm64 as hitokoma 1\.2\.0 asks for it/,
   ],
@@ -199,6 +221,31 @@ for (const [what, change, says] of [
     assert.deepEqual(sent, []);
   });
 }
+
+test("an older test version doesn't take next back", options, async (t) => {
+  const { has, integrity, run } = await setUp(t, "1.2.0-rc.2", everyName());
+  for (const name of names) has[name].next = "1.2.0-rc.10";
+  const missing = await run();
+  assert.equal(missing.code, 1);
+  assert.match(
+    missing.said,
+    /next @hitokoma\/darwin-arm64 is 1\.2\.0-rc\.10, newer than 1\.2\.0-rc\.2/,
+  );
+  for (const name of names)
+    has[name].versions["1.2.0-rc.2"] = integrity(name.replace("@hitokoma/", ""));
+  const there = await run();
+  assert.equal(there.code, 0, there.said);
+  assert.doesNotMatch(there.said, /dist-tag/);
+  assert.deepEqual([...missing.sent, ...there.sent], []);
+});
+
+test("a development build is only rehearsed", options, async (t) => {
+  const { run } = await setUp(t, "0.0.0-dev");
+  const { code, said, sent } = await run();
+  assert.equal(code, 1);
+  assert.match(said, /0\.0\.0-dev isn't a release or its test/);
+  assert.deepEqual(sent, []);
+});
 
 test("another tag or registry isn't taken: nothing is sent", options, async (t) => {
   const { run } = await setUp(t, "1.2.0", everyName());

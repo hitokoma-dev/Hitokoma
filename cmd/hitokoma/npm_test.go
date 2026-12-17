@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/hitokoma-dev/hitokoma/internal/config"
 	"github.com/hitokoma-dev/hitokoma/internal/version"
 )
 
@@ -45,7 +47,7 @@ func onPath(t *testing.T, bin, launcher string) {
 	}
 	var err error
 	if runtime.GOOS == "windows" {
-		err = os.WriteFile(filepath.Join(bin, "hitokoma.cmd"), []byte("@echo off\r\n"), 0o600)
+		err = os.WriteFile(filepath.Join(bin, "hitokoma.cmd"), []byte("@ECHO off\r\n\"%_prog%\" \"%~dp0\\node_modules\\hitokoma\\bin\\hitokoma.js\" %*\r\n"), 0o600)
 	} else {
 		err = os.Symlink(launcher, filepath.Join(bin, "hitokoma"))
 	}
@@ -69,6 +71,19 @@ func TestOwnNameFromNpm(t *testing.T) {
 	runFrom(t, program)
 	if got := ownName(); got != "hitokoma" {
 		t.Errorf("installed with npm install -g, it's named %q", got)
+	}
+	if runtime.GOOS == "windows" {
+		runFrom(t, strings.Replace(program, "node_modules", "Node_Modules", 1))
+		if got := ownName(); got != "hitokoma" {
+			t.Errorf("the same folder in other letters: it's named %q", got)
+		}
+		if err := os.WriteFile(filepath.Join(bin, "hitokoma.cmd"), []byte("@echo off\r\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := ownName(), "npx -y hitokoma@"+version.Version; got != want {
+			t.Errorf("another command of that name is on PATH: it's named %q, want %q", got, want)
+		}
+		onPath(t, bin, launcher)
 	}
 
 	_, another := npmFolder(t, filepath.Join(t.TempDir(), "node_modules"))
@@ -135,6 +150,27 @@ func TestTheScreensOfAHubFromNpx(t *testing.T) {
 	runFrom(t, cached)
 	if got, want := loginLine(), "npx -y hitokoma@"+version.Version+" login"; setupLine(dir) != "" || got != want {
 		t.Errorf("a hub from npx: setup %q, login %q, want %q", setupLine(dir), got, want)
+	}
+}
+
+// So does what a new hub says in the terminal it was started in.
+func TestTheWelcomeOfAHubFromNpx(t *testing.T) {
+	_, cached := npmFolder(t, filepath.Join(t.TempDir(), "_npx", "1a2b3c", "node_modules"))
+	t.Setenv("PATH", t.TempDir())
+	runFrom(t, cached)
+	dir, st := startedHub(t, "http://127.0.0.1:8080")
+	cfg := config.Config{PublicURL: "http://127.0.0.1:8080", DataDir: dir, NoOpen: true}
+	var out bytes.Buffer
+	if err := welcome(t.Context(), st, cfg, slog.New(slog.DiscardHandler), &out, true, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"` + loginLine() + `" prints another`, "Connect Claude Code", connectLine(dir)} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the welcome lacks %q: %s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "setup") {
+		t.Errorf("setup connects nothing from npm's cache: %s", out.String())
 	}
 }
 

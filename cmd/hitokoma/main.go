@@ -270,34 +270,38 @@ func makeKey(ctx context.Context, st *store.Store, dataDir string) (isNew bool, 
 func welcome(ctx context.Context, st *store.Store, cfg config.Config, log *slog.Logger, stdout io.Writer, terminal, isNew bool) error {
 	if !terminal {
 		if isNew {
-			log.Info("this hub is new", "sign_in", "run: hitokoma login", "connect", connectLine(cfg.DataDir))
+			log.Info("this hub is new", "sign_in", "run: "+loginLine(), "connect", connectLine(cfg.DataDir))
 		} else {
-			log.Info("to sign in, run: hitokoma login")
+			log.Info("to sign in, run: " + loginLine())
 		}
 		return nil
 	}
 	if !isNew {
-		_, _ = fmt.Fprintf(stdout, "\nHitokoma is running at %s\nTo sign in, run: hitokoma login\n\n", cfg.PublicURL)
+		_, _ = fmt.Fprintf(stdout, "\nHitokoma is running at %s\nTo sign in, run: %s\n\n", cfg.PublicURL, loginLine())
 		return nil
 	}
 	link, err := st.NewSignInLink(ctx, config.SignInLinkTTL)
 	if err != nil {
 		return fmt.Errorf("make a sign-in link: %w", err)
 	}
+	who, connect := "the assistants on this machine", setupLine(cfg.DataDir)
+	if connect == "" {
+		who, connect = "Claude Code", connectLine(cfg.DataDir)
+	}
 	_, _ = fmt.Fprintf(stdout, `
 Hitokoma is running at %[1]s
 
-Sign in. This link works once, for 10 minutes; "hitokoma login" prints another:
+Sign in. This link works once, for 10 minutes; "%[5]s" prints another:
 
 %[2]s
 
-Connect the assistants on this machine, from another terminal:
+Connect %[6]s, from another terminal:
 
 %[3]s
 
 Then ask one for a page. Scripts find the hub's key in %[4]s
 
-`, cfg.PublicURL, signInURL(cfg.PublicURL, link), command(cfg.DataDir, "setup"), filepath.Join(cfg.DataDir, local.KeyFile))
+`, cfg.PublicURL, signInURL(cfg.PublicURL, link), connect, filepath.Join(cfg.DataDir, local.KeyFile), loginLine(), who)
 	// A new hub on this machine, started by someone at a terminal: the link opens in their
 	// browser, where one press signs them in. Never for a hub that others reach.
 	if u, err := url.Parse(cfg.PublicURL); !cfg.NoOpen && err == nil && config.IsLoopback(u.Hostname()) {
@@ -314,21 +318,12 @@ Then ask one for a page. Scripts find the hub's key in %[4]s
 // browser a private file that leads to the link would hide it, but a browser installed
 // as a snap or a flatpak, Ubuntu's own Firefox among them, can't read the hub's folder.)
 var openBrowser = func(address string) error {
-	// The address is the hub's own sign-in link, and each opener is a fixed program.
-	opener, args := "xdg-open", []string{address}
-	switch runtime.GOOS {
-	// By their whole paths, so that nothing else on PATH gets the link.
-	case "darwin":
-		opener = "/usr/bin/open"
-	case "windows":
-		opener, args = windowsOpener(), []string{"url.dll,FileProtocolHandler", address}
-	default:
-		// With no desktop the opener may start a text browser in this very terminal.
-		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
-			return errors.New("no desktop")
-		}
+	program, args := opener(address)
+	// With no desktop the opener may start a text browser in this very terminal.
+	if program == "xdg-open" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		return errors.New("no desktop")
 	}
-	cmd := exec.CommandContext(context.Background(), opener, args...) //nolint:gosec // a fixed program, given the hub's own link
+	cmd := exec.CommandContext(context.Background(), program, args...) //nolint:gosec // a fixed program, given the hub's own link
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -336,13 +331,20 @@ var openBrowser = func(address string) error {
 	return nil
 }
 
-// windowsOpener is the whole path of the program that opens an address on Windows.
-func windowsOpener() string {
-	root := os.Getenv("SystemRoot")
-	if !filepath.IsAbs(root) {
-		root = `C:\Windows`
+// opener is the system's own program for opening an address. macOS and Windows keep it in one
+// place, and it's started from there, so that nothing else on PATH gets the link.
+func opener(address string) (program string, args []string) {
+	switch runtime.GOOS {
+	case "darwin":
+		return "/usr/bin/open", []string{address}
+	case "windows":
+		root := os.Getenv("SystemRoot")
+		if !filepath.IsAbs(root) {
+			root = `C:\Windows`
+		}
+		return filepath.Join(root, "System32", "rundll32.exe"), []string{"url.dll,FileProtocolHandler", address}
 	}
-	return filepath.Join(root, "System32", "rundll32.exe")
+	return "xdg-open", []string{address}
 }
 
 // signInURL is a sign-in link. Its token comes after the #, the one part of an address a

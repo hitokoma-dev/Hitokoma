@@ -16,8 +16,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/hitokoma-dev/hitokoma/packaging/internal/program"
 )
@@ -140,6 +138,7 @@ func Build(o Options) error {
 	}
 	main := filepath.Join(out, "hitokoma")
 	err = errors.Join(
+		put(filepath.Join(main, madeFile), nil, 0o644),
 		write(main, root),
 		copyFile(filepath.Join(dir, "hitokoma.js"), filepath.Join(main, "bin", "hitokoma.js"), 0o755),
 		copyFile(filepath.Join(dir, "README.md"), filepath.Join(main, "README.md"), 0o644),
@@ -154,6 +153,7 @@ func Build(o Options) error {
 		folder := filepath.Join(out, s.Folder())
 		readme := fmt.Sprintf("# %s\n\nThe [Hitokoma](https://www.npmjs.com/package/hitokoma) program for %s on %s.\nInstall `hitokoma`, which brings the one for your machine.\n", p.Name, s.Platform, s.CPU)
 		err := errors.Join(
+			put(filepath.Join(folder, madeFile), nil, 0o644),
 			write(folder, p),
 			put(filepath.Join(folder, "README.md"), []byte(readme), 0o644),
 			copyFile(filepath.Join(o.Root, "LICENSE"), filepath.Join(folder, "LICENSE"), 0o644),
@@ -166,19 +166,17 @@ func Build(o Options) error {
 	return nil
 }
 
-// replaceable says whether folder holds a package Build made, or nothing is there. A checkout
-// of this repository is a folder named hitokoma too, with a package.json of that name.
+// madeFile marks a folder as one Build made. It isn't among the files npm gets.
+const madeFile = ".made-by-packaging-npm"
+
+// replaceable says whether Build made folder, or nothing is there. Its package.json alone
+// wouldn't say: a checkout of this repository and an installed hitokoma have one too.
 func replaceable(folder string) bool {
 	if _, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
 		return true
 	}
-	body, err := os.ReadFile(filepath.Join(folder, "package.json")) //nolint:gosec // the folder this was asked to fill
-	if err != nil {
-		return false
-	}
-	var p packageJSON
-	return json.Unmarshal(body, &p) == nil && slices.Equal(p.Files, []string{"bin"}) &&
-		(p.MCPName != "" || strings.HasPrefix(p.Name, "@hitokoma/"))
+	_, err := os.Stat(filepath.Join(folder, madeFile))
+	return err == nil
 }
 
 // write writes a package's package.json in its folder.

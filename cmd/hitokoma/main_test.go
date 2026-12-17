@@ -75,14 +75,18 @@ func TestOwnName(t *testing.T) {
 	}
 }
 
-// The browser's opener is where each system keeps it.
-func TestTheOpenerIsThere(t *testing.T) {
-	opener := map[string]string{"darwin": "/usr/bin/open", "windows": windowsOpener()}[runtime.GOOS]
-	if opener == "" {
-		t.Skip("found on PATH here")
+// The address goes to the system's own opener, by its whole path where it has one.
+func TestTheOpenerIsTheSystemsOwn(t *testing.T) {
+	const address = "http://127.0.0.1:8080/"
+	program, args := opener(address)
+	if args[len(args)-1] != address {
+		t.Errorf("%s gets %q", program, args)
 	}
-	if _, err := os.Stat(opener); err != nil {
-		t.Error(err)
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		return
+	}
+	if _, err := os.Stat(program); err != nil || !filepath.IsAbs(program) {
+		t.Errorf("the opener is %s: %v", program, err)
 	}
 }
 

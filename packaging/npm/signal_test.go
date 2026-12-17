@@ -3,6 +3,7 @@
 package main
 
 import (
+	"net/http"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -11,6 +12,25 @@ import (
 
 	"github.com/hitokoma-dev/hitokoma/internal/local"
 )
+
+// answers says whether the hub of a data folder serves requests.
+func answers(t *testing.T, dir string) bool {
+	t.Helper()
+	hub, err := local.Read(dir)
+	if err != nil {
+		return false
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, hub.URL+"/healthz", nil)
+	if err != nil {
+		return false
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return res.StatusCode == http.StatusOK
+}
 
 // A client that ends the launcher with SIGTERM ends the program with it.
 func TestEndingTheLauncherEndsTheProgram(t *testing.T) {
@@ -26,13 +46,20 @@ func TestEndingTheLauncherEndsTheProgram(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := 0
-	for until := time.Now().Add(20 * time.Second); pid == 0 && time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+	t.Cleanup(func() {
+		if pid != 0 {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
+	// Until it answers, so that it's told to stop as a running hub, not in the middle of starting.
+	up := false
+	for until := time.Now().Add(20 * time.Second); !up && time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
 		pid, _ = local.ReadPID(dir)
+		up = pid != 0 && answers(t, dir)
 	}
-	if pid == 0 || pid == cmd.Process.Pid {
-		t.Fatalf("the program didn't start: process %d", pid)
+	if !up || pid == cmd.Process.Pid {
+		t.Fatalf("the program didn't start: process %d, answers %t", pid, up)
 	}
-	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
